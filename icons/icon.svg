@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#34404f"/><stop offset="1" stop-color="#151a22"/>
+    </linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6f9f0"/><stop offset="1" stop-color="#dfe7d6"/>
+    </linearGradient>
+    <linearGradient id="q" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5aa8f5"/><stop offset="1" stop-color="#2a6fc4"/>
+    </linearGradient>
+    <linearGradient id="o" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc56b"/><stop offset="1" stop-color="#f29b1d"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#b)"/>
+  <rect x="72" y="70" width="368" height="196" rx="34" fill="#090b0f"/>
+  <rect x="88" y="86" width="336" height="164" rx="22" fill="url(#s)"/>
+  <rect x="88" y="86" width="336" height="28" rx="14" fill="#24364f"/>
+  <rect x="88" y="100" width="336" height="14" fill="#24364f"/>
+  <path d="M112 186 C 148 112, 184 112, 220 186 S 292 260, 328 186 S 382 126, 404 150" fill="none" stroke="#2a6fc4" stroke-width="16" stroke-linecap="round"/>
+  <text x="106" y="108" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="20" letter-spacing="3" fill="#ffb84d">PRO</text>
+  <g>
+    <rect x="72" y="310" width="104" height="66" rx="20" fill="#4a5261"/>
+    <rect x="204" y="310" width="104" height="66" rx="20" fill="#4a5261"/>
+    <rect x="336" y="310" width="104" height="66" rx="20" fill="url(#o)"/>
+    <rect x="72" y="400" width="104" height="66" rx="20" fill="#e8ecf1"/>
+    <rect x="204" y="400" width="104" height="66" rx="20" fill="#e8ecf1"/>
+    <rect x="336" y="400" width="104" height="66" rx="20" fill="url(#q)"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-width="10">
+    <path d="M106 343 h36 M124 325 v36" stroke="#fff"/>
+    <path d="M238 343 h36" stroke="#fff"/>
+    <path d="M374 329 l28 28 M402 329 l-28 28" stroke="#3a2200"/>
+    <path d="M370 422 h36 M370 444 h36" stroke="#fff"/>
+  </g>
+  <text x="124" y="448" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" fill="#121821">π</text>
+  <text x="256" y="448" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="38" fill="#121821">√</text>
+</svg>

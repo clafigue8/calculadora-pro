@@ -1,3 +1,5 @@
+<img src="icons/icon-192.png" width="96" alt="Logo de Calculadora pro">
+
 # Calculadora pro
 
 Calculadora científica web pensada primero para iPhone, con aspecto de calculadora gráfica.
@@ -15,12 +17,15 @@ Calculadora científica web pensada primero para iPhone, con aspecto de calculad
 
 ## Uso
 
-Abre `index.html` en el navegador. Necesita internet para cargar math.js.
+Ábrela en https://clafigue8.github.io/calculadora-pro/. Necesita internet para cargar math.js.
+
+En iPhone, ábrela en Safari, toca Compartir y luego "Agregar a pantalla de inicio" para tenerla como app con su ícono.
 
 ## Estructura
 
 - `src/` contiene los módulos de JavaScript y `shell.html`.
 - `build.py` une todo en `index.html`: `python3 build.py`.
+- `icons/` tiene el logo en SVG y PNG, y `manifest.webmanifest` la describe como app.
 
 ## Créditos
 
