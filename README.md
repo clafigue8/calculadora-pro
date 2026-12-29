@@ -1,0 +1,31 @@
+# Calculadora pro
+
+Calculadora científica web pensada primero para iPhone, con aspecto de calculadora gráfica.
+
+## Qué incluye
+
+- **Modo normal (Calcular):** escritura natural con fracciones, raíces y potencias; ecuaciones con x resueltas paso a paso; desarrollo de expresiones; números complejos en forma a+bi, a+jb y polar (∠); integrales definidas, derivadas, sumatorias, productorias y límites; grados y radianes; memoria e historial.
+- **Ecuaciones:** polinomios con raíces complejas y sistemas lineales.
+- **Matrices:** operaciones, determinante, inversa, transpuesta, rango, RREF y valores propios.
+- **Métodos numéricos:** formularios para ingresar los datos y ver el resultado y la tabla de iteraciones.
+- **Circuitos:** análisis de mallas y nodos en DC y AC fasorial.
+- **Gráficas:** 2D y 3D.
+- **Física:** constantes físicas y fórmulas que despejan la incógnita.
+- **Colores:** 7 temas y color por tipo de tecla, desde MENÚ.
+
+## Uso
+
+Abre `index.html` en el navegador. Necesita internet para cargar math.js.
+
+## Estructura
+
+- `src/` contiene los módulos de JavaScript y `shell.html`.
+- `build.py` une todo en `index.html`: `python3 build.py`.
+
+## Créditos
+
+Usa [math.js](https://mathjs.org) 12.4.2 (licencia Apache 2.0), cargada desde jsDelivr.
+
+## Derechos
+
+© 2026 Claudia Isabel Figueroa. Todos los derechos reservados. Ver [AVISO.md](AVISO.md).
