@@ -384,6 +384,19 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
 @media (max-width:520px) and (max-height:700px){.kc>em{font-size:9px;line-height:11px;height:11px}.device .k.fn{font-size:14px}.device .k.nm{font-size:19px}}
 /* colores */
 .mscr{max-height:calc(100dvh - 24px);overflow:auto}
+.cpnote{margin:0 0 8px;font-size:13px;color:#4a5563}
+.cpbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cpbtns button,#cpundo,#cpqrbox button{min-height:44px;border-radius:10px;border:1px solid #b9c4d0;background:#fff;color:#18222d;font:inherit;font-size:14px;font-weight:600;padding:6px 8px}
+#cpundo{margin-top:6px;width:100%}
+#cpqrbox{margin-top:8px;display:grid;gap:6px}#cpqrbox[hidden]{display:none}
+#cpvid{width:100%;max-height:260px;border-radius:10px;background:#000;object-fit:cover}
+#cpmsg{min-height:1em;margin:8px 0 0;font-size:13.5px;color:#1d5f3a}#cpmsg.bad{color:#a42020}#cpmsg:empty{margin:0}
+.cpsub{margin:10px 0 4px;font-size:13px;font-weight:700}
+#cpdocs details{border:1px solid #d3dbe4;border-radius:8px;padding:6px 8px;margin-bottom:6px}
+#cpdocs summary{font-weight:600;cursor:pointer}
+#cpdocs pre{white-space:pre-wrap;margin:6px 0 0;font:13px/1.4 ui-monospace,Menlo,monospace}
+.cptx{margin-top:10px}.cptx summary{cursor:pointer;font-size:13.5px;font-weight:600}
+#cptext{width:100%;box-sizing:border-box;margin:6px 0;font:12px/1.35 ui-monospace,Menlo,monospace;border:1px solid #b9c4d0;border-radius:8px;padding:6px}
 .mcol{border-top:1px solid #d3dbe4;padding:10px 12px 14px}
 .mcol h3{font-size:15px;margin:0 0 8px}
 .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -445,7 +458,7 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
 </main>
 <footer>
   <p>© 2026 Claudia Isabel Figueroa. Todos los derechos reservados.</p>
-  <p>Cálculo simbólico y numérico con math.js (licencia Apache 2.0).</p>
+  <p>Cálculo simbólico y numérico con math.js; lectura de QR con jsQR (ambos con licencia Apache 2.0).</p>
 </footer>
 </div>
 <div id="hist" role="dialog" aria-modal="true" aria-label="Historial y ajustes">
@@ -462,6 +475,25 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
     <div class="mbar"><span>MENÚ</span><button type="button" id="mclose">Cerrar</button></div>
     <div class="mgrid" id="mgrid"></div>
     <p class="mhint">Toca una aplicación o usa los números 1 a 7.</p>
+    <div class="mcol" id="cpro"><h3>Mis datos (.cpro)</h3>
+      <p class="cpnote">Guarda o abre tus cálculos, matrices, Ans, memoria y documentos. El archivo .cpro es el mismo de la calculadora física.</p>
+      <div class="cpbtns">
+        <button type="button" data-cp="exp">Exportar .cpro</button>
+        <button type="button" data-cp="imp">Importar .cpro</button>
+        <button type="button" data-cp="qrcam">Importar desde QR</button>
+        <button type="button" data-cp="qrfoto">Foto del QR</button>
+      </div>
+      <div id="cpqrbox" hidden><video id="cpvid" playsinline muted></video><button type="button" data-cp="qrstop">Cerrar cámara</button></div>
+      <p id="cpmsg" role="status" aria-live="polite"></p>
+      <button type="button" id="cpundo" data-cp="undo" hidden>Deshacer la importación</button>
+      <div id="cpdocs"></div>
+      <details class="cptx"><summary>Como texto (copiar o pegar)</summary>
+        <textarea id="cptext" rows="5" spellcheck="false" aria-label="Texto del archivo .cpro" placeholder="Pega aquí el texto de un .cpro"></textarea>
+        <div class="cpbtns"><button type="button" data-cp="copy">Copiar</button><button type="button" data-cp="paste">Importar este texto</button></div>
+      </details>
+      <input type="file" id="cpfile" hidden>
+      <input type="file" id="cpqrfile" accept="image/*" hidden>
+    </div>
     <div class="mcol"><h3>Colores de la calculadora</h3><div id="skin"></div></div>
   </div>
 </div>

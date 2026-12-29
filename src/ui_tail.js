@@ -351,6 +351,7 @@ function boot(d) {
 
   renderInd();
   bootNormal();
+  bootCpro();
   document.querySelectorAll('[data-tg]').forEach(b => b.addEventListener('click', () => toggle(b.dataset.tg)));
   $('#tHist').addEventListener('click', () => { const o = document.body.classList.toggle('hopen'); $('#tHist').setAttribute('aria-expanded', o); });
   $('#hclose').addEventListener('click', () => { document.body.classList.remove('hopen'); $('#tHist').setAttribute('aria-expanded', 'false'); });

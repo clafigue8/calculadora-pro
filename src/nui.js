@@ -414,7 +414,7 @@ function bootNormal() {
   document.addEventListener('keydown', e => {
     if (!document.body.classList.contains('mopen')) return;
     if (e.key === 'Escape') { document.body.classList.remove('mopen'); e.preventDefault(); e.stopImmediatePropagation(); }
-    else if (/^[1-7]$/.test(e.key)) { pickApp(APPS[+e.key - 1][0]); e.preventDefault(); e.stopImmediatePropagation(); }
+    else if (/^[1-7]$/.test(e.key) && !(e.target && /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))) { pickApp(APPS[+e.key - 1][0]); e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   if (!Array.isArray(S.tree)) S.tree = S.expr ? rowFromText(S.expr) : [];
   edSet(S.tree);

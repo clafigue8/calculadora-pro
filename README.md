@@ -14,6 +14,7 @@ Calculadora científica web pensada primero para iPhone, con aspecto de calculad
 - **Gráficas:** 2D y 3D.
 - **Física:** constantes físicas y fórmulas que despejan la incógnita.
 - **Colores:** 7 temas y color por tipo de tecla, desde MENÚ.
+- **Mis datos (.cpro):** en MENÚ, exportar e importar cálculos, matrices, Ans, memoria y documentos en el mismo formato de la calculadora física, o importar desde el QR que muestra la calculadora física.
 
 ## Uso
 
@@ -29,7 +30,7 @@ En iPhone, ábrela en Safari, toca Compartir y luego "Agregar a pantalla de inic
 
 ## Créditos
 
-Usa [math.js](https://mathjs.org) 12.4.2 (licencia Apache 2.0), cargada desde jsDelivr.
+Usa [math.js](https://mathjs.org) 12.4.2 (licencia Apache 2.0), cargada desde jsDelivr, y [jsQR](https://github.com/cozmo/jsQR) 1.4.0 (licencia Apache 2.0) para leer el QR de la calculadora física; se carga solo cuando se usa.
 
 ## Derechos
 
