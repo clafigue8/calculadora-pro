@@ -206,6 +206,9 @@ table{border-collapse:collapse}
 @media (min-width:760px){.mats{grid-template-columns:1fr 1fr}}
 .med{border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--soft)}
 .med input.cell{background:var(--card)}
+.madd{width:100%;min-height:48px;margin:12px 0 4px;border:1px dashed var(--line);background:transparent;border-radius:12px;font-weight:600}
+input.mexpr{flex:1 1 220px;min-height:48px;font-size:18px}
+.mini.chips button{min-width:44px;padding:0 10px}
 .mh{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .mh h3{margin:0 auto 10px 0}
 .out{margin-top:14px}
@@ -962,6 +965,153 @@ function realRoots(f, a, b, N = 2000) {
   }
   return roots.sort((p, q) => p - q);
 }
+
+// --- expresiones con matrices: A·B + C⁻¹ − 2D, Aᵀ, det(A), I ---
+const MXE = (() => {
+  const SUPS = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-' };
+  const FN = { det: 'det', inv: 'inv', inversa: 'inv', t: 'T', trans: 'T', transpuesta: 'T', tr: 'tr', traza: 'tr', rango: 'rank', rank: 'rank', rref: 'rref' };
+  function lex(s) {
+    const T = [];
+    let i = 0;
+    s = String(s).replace(/−/g, '-').replace(/[×*]/g, '·').replace(/÷/g, '/');
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      let m;
+      if ((m = s.slice(i).match(/^(\d+\.?\d*|\.\d+)(e[+\-]?\d+)?/i))) { T.push({ k: 'n', v: [parseFloat(m[0]), 0] }); i += m[0].length; continue; }
+      if ((m = s.slice(i).match(/^[a-záéíóú]{2,}/i)) && FN[m[0].toLowerCase()] && s.slice(i + m[0].length).trimStart()[0] === '(') { T.push({ k: 'f', v: FN[m[0].toLowerCase()] }); i += m[0].length; continue; }
+      if (/[ij]/.test(c)) { T.push({ k: 'n', v: [0, 1] }); i++; continue; }
+      if (c === 'T') { T.push(s.slice(i + 1).trimStart()[0] === '(' ? { k: 'f', v: 'T' } : { k: 'T' }); i++; continue; }
+      if (c === 'I') { T.push({ k: 'I' }); i++; continue; }
+      if (/[A-H]/.test(c)) { T.push({ k: 'm', v: c }); i++; continue; }
+      if (c === '°') { i++; continue; }
+      if ('+-·/^()∠'.includes(c)) { T.push({ k: c }); i++; continue; }
+      if (c === 'ᵀ' || c === "'") { T.push({ k: 'T' }); i++; continue; }
+      if (SUPS[c]) { let e = ''; while (i < s.length && SUPS[s[i]]) e += SUPS[s[i++]]; T.push({ k: 'sp', v: e }); continue; }
+      throw Error(`No entiendo «${c}» en la expresión`);
+    }
+    return T;
+  }
+  // valores: {t:'s', v:[re,im]} escalar, {t:'m', v:M} matriz, {t:'i', v:k} k·I
+  const S_ = v => ({ t: 's', v }), Mx = v => ({ t: 'm', v }), Id = v => ({ t: 'i', v });
+  const scM = (A, k) => A.map(r => r.map(c => C.mul(c, k)));
+  function add(a, b, s) {
+    if (s < 0) b = neg(b);
+    if (a.t === 's' && b.t === 's') return S_(C.add(a.v, b.v));
+    if (a.t === 'i' && b.t === 'i') return Id(C.add(a.v, b.v));
+    if (a.t === 'm' && b.t === 'm') return Mx(MX.add(a.v, b.v));
+    if (a.t === 'm' && b.t === 'i' || a.t === 'i' && b.t === 'm') {
+      const A = a.t === 'm' ? a.v : b.v, k = a.t === 'i' ? a.v : b.v;
+      MX.sq(A);
+      return Mx(MX.add(A, scM(MX.id(A.length), k)));
+    }
+    throw Error('No se puede sumar un número con una matriz; usa k·I si quieres sumar a la diagonal');
+  }
+  function neg(a) { return a.t === 'm' ? Mx(scM(a.v, [-1, 0])) : { t: a.t, v: C.neg(a.v) }; }
+  function mul(a, b) {
+    if (a.t === 'm' && b.t === 'm') return Mx(MX.mul(a.v, b.v));
+    if (a.t === 'm') return Mx(scM(a.v, b.v));
+    if (b.t === 'm') return Mx(scM(b.v, a.v));
+    if (a.t === 'i' || b.t === 'i') return Id(C.mul(a.v, b.v));
+    return S_(C.mul(a.v, b.v));
+  }
+  function div(a, b) {
+    if (b.t !== 's') throw Error('No se divide entre una matriz: multiplica por su inversa, por ejemplo A·B⁻¹');
+    if (a.t === 'm') return Mx(scM(a.v, C.div([1, 0], b.v)));
+    return { t: a.t, v: C.div(a.v, b.v) };
+  }
+  function pow(a, e) {
+    if (e === 'T') return a.t === 'm' ? Mx(MX.T(a.v)) : a;
+    const n = +e;
+    if (!Number.isInteger(n)) throw Error('La potencia de una matriz debe ser un entero');
+    if (a.t === 'm') return Mx(MX.pow(a.v, n));
+    let r = [1, 0];
+    for (let k = 0; k < Math.abs(n); k++) r = C.mul(r, a.v);
+    if (n < 0) r = C.div([1, 0], r);
+    return { t: a.t, v: r };
+  }
+  function fn(f, a) {
+    if (a.t === 'i') {
+      if (f === 'T') return a;
+      if (f === 'inv') return Id(C.div([1, 0], a.v));
+      throw Error(`${f}(I) necesita saber el tamaño de I; usa una matriz`);
+    }
+    if (a.t === 's') {
+      if (f === 'T' || f === 'det' || f === 'tr') return a;
+      if (f === 'inv') return S_(C.div([1, 0], a.v));
+      throw Error('Esa función es para matrices');
+    }
+    if (f === 'det') return S_(MX.det(a.v));
+    if (f === 'inv') return Mx(MX.inv(a.v));
+    if (f === 'T') return Mx(MX.T(a.v));
+    if (f === 'tr') return S_(MX.trace(a.v));
+    if (f === 'rank') return S_([rref(a.v).rank, 0]);
+    return Mx(rref(a.v).R);
+  }
+  function evaluate(src, get) {
+    const T = lex(src);
+    if (!T.length) throw Error('Escribe una expresión, por ejemplo A·B + C');
+    let p = 0;
+    const peek = () => T[p], eat = k => { if (T[p] && T[p].k === k) return T[p++]; return null; };
+    const need = k => { if (!eat(k)) throw Error(k === ')' ? 'Falta cerrar un paréntesis' : `Falta «${k}»`); };
+    const starts = t => t && ['n', 'm', 'I', 'f', '('].includes(t.k);
+    function expr() {
+      let a = term();
+      for (;;) { if (eat('+')) a = add(a, term(), 1); else if (eat('-')) a = add(a, term(), -1); else return a; }
+    }
+    function term() {
+      let a = unary();
+      for (;;) {
+        if (eat('·')) a = mul(a, unary());
+        else if (eat('/')) a = div(a, unary());
+        else if (starts(peek())) a = mul(a, power());
+        else return a;
+      }
+    }
+    function unary() { if (eat('-')) return neg(unary()); if (eat('+')) return unary(); return power(); }
+    function expo() {
+      if (eat('T')) return 'T';
+      const t = peek();
+      if (t && t.k === 'm' && t.v === 'T') { p++; return 'T'; }
+      let sg = 1;
+      if (eat('(')) { const v = expr(); need(')'); if (v.t !== 's' || !isReal(v.v)) throw Error('El exponente debe ser un número real'); return String(v.v[0]); }
+      if (eat('-')) sg = -1;
+      const n = eat('n');
+      if (!n) throw Error('Después de ^ va un número entero o T');
+      return String(sg * n.v[0]);
+    }
+    function power() {
+      let a = primary();
+      for (;;) {
+        if (eat('T')) a = pow(a, 'T');
+        else if (peek() && peek().k === 'sp') { const e = T[p++].v; if (!/^-?\d+$/.test(e)) throw Error('Exponente mal escrito'); a = pow(a, e); }
+        else if (eat('^')) a = pow(a, expo());
+        else return a;
+      }
+    }
+    function primary() {
+      const t = T[p++];
+      if (!t) throw Error('La expresión termina antes de tiempo');
+      if (t.k === 'n') {
+        if (!eat('∠')) return S_(t.v);
+        const sg = eat('-') ? -1 : 1, an = eat('n');
+        if (!an) throw Error('Después de ∠ va el ángulo, por ejemplo 5∠30');
+        const th = sg * an.v[0] * (DEG() ? Math.PI / 180 : 1);
+        return S_([t.v[0] * Math.cos(th), t.v[0] * Math.sin(th)]);
+      }
+      if (t.k === 'I') return Id([1, 0]);
+      if (t.k === 'm') return Mx(get(t.v));
+      if (t.k === 'f') { need('('); const v = expr(); need(')'); return fn(t.v, v); }
+      if (t.k === '(') { const v = expr(); need(')'); return v; }
+      throw Error('Hay un símbolo fuera de lugar en la expresión');
+    }
+    const r = expr();
+    if (p < T.length) throw Error('Sobra algo al final de la expresión');
+    if (r.t === 'i') throw Error('El resultado es k·I sin tamaño; combínalo con una matriz');
+    return r;
+  }
+  return { evaluate };
+})();
 
 // ===== Métodos numéricos: cada uno define sus campos y su cálculo =====
 function fd(x) {
@@ -2537,7 +2687,7 @@ const DEF = {
   mat: {
     A: { r: '3', c: '3', v: [['2', '-1', '0'], ['-1', '2', '-1'], ['0', '-1', '2']] },
     B: { r: '3', c: '3', v: [['1', '0', '2'], ['0', '3', '1'], ['4', '1', '0']] },
-    k: '2', p: '2', t: 'A'
+    k: '2', p: '2', t: 'A', names: ['A', 'B'], expr: 'A·B + 2B'
   },
   met: { id: 'bis', dec: '6', v: metDefaults() },
   cir: loadCirEx('mdc')
@@ -3220,28 +3370,45 @@ ACT.fx = () => run(() => {
 
 // ---------- matrices ----------
 let LASTM = null;
+const MLET = 'ABCDEFGH';
+const mNames = () => {
+  let n = (Array.isArray(S.mat.names) ? S.mat.names : ['A', 'B']).filter(x => MLET.includes(x) && S.mat[x]);
+  if (n.length < 2) n = ['A', 'B'];
+  return n;
+};
 function matHTML() {
-  const ed = nm => {
+  const names = mNames();
+  if (!names.includes(S.mat.t)) S.mat.t = names[0];
+  const ed = (nm, k) => {
     const m = S.mat[nm];
+    const del = k >= 2 && k === names.length - 1 ? `<button type="button" data-act="mdel">Quitar ${nm}</button>` : '';
     return `<div class="med"><div class="mh"><h3>Matriz ${nm}</h3>${field('Filas', sel(`mat.${nm}.r`, 'Filas de ' + nm, range(1, 8).map(k => [k, k]), true), 'xs')}${field('Columnas', sel(`mat.${nm}.c`, 'Columnas de ' + nm, range(1, 8).map(k => [k, k]), true), 'xs')}</div>
-    ${matGrid(`mat.${nm}.v`, +m.r, +m.c)}<div class="mini"><button type="button" data-act="mfill" data-m="${nm}" data-v="0">Ceros</button><button type="button" data-act="mfill" data-m="${nm}" data-v="I">Identidad</button></div></div>`;
+    ${matGrid(`mat.${nm}.v`, +m.r, +m.c)}<div class="mini"><button type="button" data-act="mfill" data-m="${nm}" data-v="0">Ceros</button><button type="button" data-act="mfill" data-m="${nm}" data-v="I">Identidad</button>${del}</div></div>`;
   };
+  const nx = MLET[names.length];
+  const addB = nx ? `<button type="button" class="madd" data-act="madd">+ Agregar matriz ${nx}</button>` : `<p class="hint">Llegaste al máximo de 8 matrices (A a H).</p>`;
   const bin = [['add', 'A + B'], ['sub', 'A − B'], ['mul', 'A · B'], ['bxa', 'B · A'], ['solve', 'Resolver A·X = B']];
   const un = [['det', 'Determinante'], ['inv', 'Inversa'], ['T', 'Transpuesta'], ['rank', 'Rango'], ['rref', 'Escalonada (RREF)'], ['tr', 'Traza'], ['pow', 'Potencia'], ['k', 'Por escalar k'], ['eig', 'Valores propios']];
-  return `<h2>Matrices</h2><p class="hint">Las celdas aceptan fracciones (1/3), raíces, complejos (2−3i) y fasores (5∠30).</p>
-  <div class="mats">${ed('A')}${ed('B')}</div>
-  <div class="ops"><h3>Con A y B</h3><div class="btns">${bin.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${l}</button>`).join('')}<button type="button" data-act="swap">Intercambiar A ↔ B</button></div>
-  <h3>Con una matriz</h3><div class="row">${field('Aplicar a', sel('mat.t', 'Matriz', [['A', 'A'], ['B', 'B']]), 'xs')}${field('Escalar k', inp('mat.k', 'Escalar k'), 'xs')}${field('Potencia n', inp('mat.p', 'Potencia n'), 'xs')}</div>
+  const chips = ['·', '+', '−', '(', ')', 'ᵀ', '⁻¹', '²', 'I', 'det(', 'inv(', 'tr(', ...names];
+  return `<h2>Matrices</h2><p class="hint">Las celdas aceptan fracciones (1/3), raíces, complejos (2−3i) y fasores (5∠30). Puedes tener hasta 8 matrices, de la A a la H.</p>
+  <div class="mats">${names.map(ed).join('')}</div>${addB}
+  <div class="ops"><h3>Escribe una operación</h3>
+  <p class="hint">Combina las matrices como en papel: A·B + C⁻¹ − 2D, Aᵀ·C, (A + B)², det(A)·C, A − 3I. También vale escribir A^T, A^-1 y A*B.</p>
+  <div class="mini">${inp('mat.expr', 'Operación con matrices', 'mexpr', 'A·B + C⁻¹ − 2D')}<button type="button" class="go" data-act="mexpr">Calcular</button></div>
+  <div class="mini chips">${chips.map(c => `<button type="button" data-act="mins" data-v="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" data-act="mins" data-v="⌫" aria-label="Borrar el último símbolo">⌫</button></div>
+  <h3>Con A y B</h3><div class="btns">${bin.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${l}</button>`).join('')}<button type="button" data-act="swap">Intercambiar A ↔ B</button></div>
+  <h3>Con una matriz</h3><div class="row">${field('Aplicar a', sel('mat.t', 'Matriz', names.map(n => [n, n])), 'xs')}${field('Escalar k', inp('mat.k', 'Escalar k'), 'xs')}${field('Potencia n', inp('mat.p', 'Potencia n'), 'xs')}</div>
   <div class="btns">${un.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${l}</button>`).join('')}</div></div>${out}`;
 }
 function readMat(nm) {
   const m = S.mat[nm];
+  if (!m || !mNames().includes(nm)) throw Error(`La matriz ${nm} no existe todavía; agrégala con «+ Agregar matriz»`);
   fitGrid(`mat.${nm}.v`, +m.r, +m.c, '0');
   return m.v.map((r, i) => r.map((s, j) => numIn(String(s).trim() === '' ? '0' : s, `${nm}(${i + 1},${j + 1})`)));
 }
 function mxRes(R, title) {
   LASTM = R;
-  return `<h3>${esc(title)}</h3>${mxOut(R)}<div class="mini"><button type="button" data-act="muse" data-v="A">Usar como A</button><button type="button" data-act="muse" data-v="B">Usar como B</button></div>`;
+  return `<h3>${esc(title)}</h3>${mxOut(R)}<div class="mini">${mNames().map(n => `<button type="button" data-act="muse" data-v="${n}">Usar como ${n}</button>`).join('')}</div>`;
 }
 ACT.mop = b => run(() => {
   const op = b.dataset.v, t = S.mat.t;
@@ -3269,6 +3436,43 @@ ACT.mop = b => run(() => {
   const E = MX.eig(X);
   return `<h3>Valores y vectores propios de ${t}</h3>` + table(['', 'λ', 'Vector propio'], E.map((o, i) => [String(i + 1), fc(o.val), o.vec ? '[' + o.vec.map(p => fc(p)).join(', ') + ']' : '—'])) + notesHTML(['Cada vector está escalado para que su componente más grande valga 1.']);
 });
+ACT.mexpr = () => run(() => {
+  const src = String(S.mat.expr || '').trim();
+  const cache = {};
+  let big = 1;
+  const r = MXE.evaluate(src, nm => cache[nm] || (cache[nm] = readMat(nm), cache[nm].forEach(f => f.forEach(c => { big = Math.max(big, C.abs(c)); })), cache[nm]));
+  // limpia residuos de redondeo (p. ej. A·A⁻¹ − I da 2×10⁻¹⁶ en vez de 0)
+  const tol = 1e-12 * big, cl = c => [Math.abs(c[0]) < tol ? 0 : c[0], Math.abs(c[1]) < tol ? 0 : c[1]];
+  if (r.t === 's') return resHTML([[src, fc(cl(r.v))]]);
+  return mxRes(r.v.map(f => f.map(cl)), src);
+});
+ACT.mins = b => {
+  const el = $('#' + fid('mat.expr'));
+  let v = String(S.mat.expr || '');
+  const c = b.dataset.v;
+  if (c === '⌫') {
+    const st = el ? el.selectionStart ?? v.length : v.length;
+    v = v.slice(0, Math.max(0, st - 1)) + v.slice(st);
+    S.mat.expr = v; save(); if (el) { el.value = v; el.setSelectionRange(Math.max(0, st - 1), Math.max(0, st - 1)); }
+    return;
+  }
+  const ins = '·+−'.includes(c) ? ' ' + c + ' ' : c;
+  const st = el && el.selectionStart != null ? el.selectionStart : v.length, en = el && el.selectionEnd != null ? el.selectionEnd : v.length;
+  v = v.slice(0, st) + ins + v.slice(en);
+  S.mat.expr = v; save();
+  if (el) { el.value = v; const q = st + ins.length; el.setSelectionRange(q, q); }
+};
+ACT.madd = () => {
+  const names = mNames(), nx = MLET[names.length];
+  if (!nx) return;
+  if (!S.mat[nx]) S.mat[nx] = { r: '3', c: '3', v: [['0', '0', '0'], ['0', '0', '0'], ['0', '0', '0']] };
+  S.mat.names = [...names, nx]; save(); renderPro();
+};
+ACT.mdel = () => {
+  const names = mNames();
+  if (names.length <= 2) return;
+  S.mat.names = names.slice(0, -1); save(); renderPro();
+};
 ACT.mfill = b => { const m = S.mat[b.dataset.m]; const r = +m.r, c = +m.c; m.v = range(0, r - 1).map(i => range(0, c - 1).map(j => b.dataset.v === 'I' && i === j ? '1' : '0')); save(); renderPro(); };
 ACT.muse = b => { if (!LASTM) return; S.mat[b.dataset.v] = { r: String(LASTM.length), c: String(LASTM[0].length), v: LASTM.map(r => r.map(p2s)) }; save(); renderPro(); };
 ACT.swap = () => { [S.mat.A, S.mat.B] = [S.mat.B, S.mat.A]; save(); renderPro(); };
@@ -3441,6 +3645,7 @@ function boot(d) {
   $('#tHist').addEventListener('click', () => { const o = document.body.classList.toggle('hopen'); $('#tHist').setAttribute('aria-expanded', o); });
   $('#hclose').addEventListener('click', () => { document.body.classList.remove('hopen'); $('#tHist').setAttribute('aria-expanded', 'false'); });
   $('#hist').addEventListener('click', e => { if (e.target.id === 'hist') $('#hclose').click(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.p === 'mat.expr') { e.preventDefault(); ACT.mexpr(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('hopen')) $('#hclose').click(); });
   $('#hclear').addEventListener('click', () => { S.hist = []; save(); renderHist(); });
   $('#fixd').value = String(S.fixd);

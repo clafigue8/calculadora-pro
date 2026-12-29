@@ -8,7 +8,7 @@ Calculadora científica web pensada primero para iPhone, con aspecto de calculad
 
 - **Modo normal (Calcular):** escritura natural con fracciones, raíces y potencias; ecuaciones con x resueltas paso a paso; desarrollo de expresiones; números complejos en forma a+bi, a+jb y polar (∠); integrales definidas, derivadas, sumatorias, productorias y límites; grados y radianes; memoria e historial.
 - **Ecuaciones:** polinomios con raíces complejas y sistemas lineales.
-- **Matrices:** operaciones, determinante, inversa, transpuesta, rango, RREF y valores propios.
+- **Matrices:** hasta 8 matrices (A a H) de hasta 8×8, reales o complejas; operaciones escritas como en papel (A·B + C⁻¹ − 2D, Aᵀ·C, det(A)·C, A − 3I), determinante, inversa, transpuesta, rango, RREF y valores propios.
 - **Métodos numéricos:** formularios para ingresar los datos y ver el resultado y la tabla de iteraciones.
 - **Circuitos:** análisis de mallas y nodos en DC y AC fasorial.
 - **Gráficas:** 2D y 3D.

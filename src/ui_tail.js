@@ -74,28 +74,45 @@ ACT.fx = () => run(() => {
 
 // ---------- matrices ----------
 let LASTM = null;
+const MLET = 'ABCDEFGH';
+const mNames = () => {
+  let n = (Array.isArray(S.mat.names) ? S.mat.names : ['A', 'B']).filter(x => MLET.includes(x) && S.mat[x]);
+  if (n.length < 2) n = ['A', 'B'];
+  return n;
+};
 function matHTML() {
-  const ed = nm => {
+  const names = mNames();
+  if (!names.includes(S.mat.t)) S.mat.t = names[0];
+  const ed = (nm, k) => {
     const m = S.mat[nm];
+    const del = k >= 2 && k === names.length - 1 ? `<button type="button" data-act="mdel">Quitar ${nm}</button>` : '';
     return `<div class="med"><div class="mh"><h3>Matriz ${nm}</h3>${field('Filas', sel(`mat.${nm}.r`, 'Filas de ' + nm, range(1, 8).map(k => [k, k]), true), 'xs')}${field('Columnas', sel(`mat.${nm}.c`, 'Columnas de ' + nm, range(1, 8).map(k => [k, k]), true), 'xs')}</div>
-    ${matGrid(`mat.${nm}.v`, +m.r, +m.c)}<div class="mini"><button type="button" data-act="mfill" data-m="${nm}" data-v="0">Ceros</button><button type="button" data-act="mfill" data-m="${nm}" data-v="I">Identidad</button></div></div>`;
+    ${matGrid(`mat.${nm}.v`, +m.r, +m.c)}<div class="mini"><button type="button" data-act="mfill" data-m="${nm}" data-v="0">Ceros</button><button type="button" data-act="mfill" data-m="${nm}" data-v="I">Identidad</button>${del}</div></div>`;
   };
+  const nx = MLET[names.length];
+  const addB = nx ? `<button type="button" class="madd" data-act="madd">+ Agregar matriz ${nx}</button>` : `<p class="hint">Llegaste al máximo de 8 matrices (A a H).</p>`;
   const bin = [['add', 'A + B'], ['sub', 'A − B'], ['mul', 'A · B'], ['bxa', 'B · A'], ['solve', 'Resolver A·X = B']];
   const un = [['det', 'Determinante'], ['inv', 'Inversa'], ['T', 'Transpuesta'], ['rank', 'Rango'], ['rref', 'Escalonada (RREF)'], ['tr', 'Traza'], ['pow', 'Potencia'], ['k', 'Por escalar k'], ['eig', 'Valores propios']];
-  return `<h2>Matrices</h2><p class="hint">Las celdas aceptan fracciones (1/3), raíces, complejos (2−3i) y fasores (5∠30).</p>
-  <div class="mats">${ed('A')}${ed('B')}</div>
-  <div class="ops"><h3>Con A y B</h3><div class="btns">${bin.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${l}</button>`).join('')}<button type="button" data-act="swap">Intercambiar A ↔ B</button></div>
-  <h3>Con una matriz</h3><div class="row">${field('Aplicar a', sel('mat.t', 'Matriz', [['A', 'A'], ['B', 'B']]), 'xs')}${field('Escalar k', inp('mat.k', 'Escalar k'), 'xs')}${field('Potencia n', inp('mat.p', 'Potencia n'), 'xs')}</div>
+  const chips = ['·', '+', '−', '(', ')', 'ᵀ', '⁻¹', '²', 'I', 'det(', 'inv(', 'tr(', ...names];
+  return `<h2>Matrices</h2><p class="hint">Las celdas aceptan fracciones (1/3), raíces, complejos (2−3i) y fasores (5∠30). Puedes tener hasta 8 matrices, de la A a la H.</p>
+  <div class="mats">${names.map(ed).join('')}</div>${addB}
+  <div class="ops"><h3>Escribe una operación</h3>
+  <p class="hint">Combina las matrices como en papel: A·B + C⁻¹ − 2D, Aᵀ·C, (A + B)², det(A)·C, A − 3I. También vale escribir A^T, A^-1 y A*B.</p>
+  <div class="mini">${inp('mat.expr', 'Operación con matrices', 'mexpr', 'A·B + C⁻¹ − 2D')}<button type="button" class="go" data-act="mexpr">Calcular</button></div>
+  <div class="mini chips">${chips.map(c => `<button type="button" data-act="mins" data-v="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" data-act="mins" data-v="⌫" aria-label="Borrar el último símbolo">⌫</button></div>
+  <h3>Con A y B</h3><div class="btns">${bin.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${l}</button>`).join('')}<button type="button" data-act="swap">Intercambiar A ↔ B</button></div>
+  <h3>Con una matriz</h3><div class="row">${field('Aplicar a', sel('mat.t', 'Matriz', names.map(n => [n, n])), 'xs')}${field('Escalar k', inp('mat.k', 'Escalar k'), 'xs')}${field('Potencia n', inp('mat.p', 'Potencia n'), 'xs')}</div>
   <div class="btns">${un.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${l}</button>`).join('')}</div></div>${out}`;
 }
 function readMat(nm) {
   const m = S.mat[nm];
+  if (!m || !mNames().includes(nm)) throw Error(`La matriz ${nm} no existe todavía; agrégala con «+ Agregar matriz»`);
   fitGrid(`mat.${nm}.v`, +m.r, +m.c, '0');
   return m.v.map((r, i) => r.map((s, j) => numIn(String(s).trim() === '' ? '0' : s, `${nm}(${i + 1},${j + 1})`)));
 }
 function mxRes(R, title) {
   LASTM = R;
-  return `<h3>${esc(title)}</h3>${mxOut(R)}<div class="mini"><button type="button" data-act="muse" data-v="A">Usar como A</button><button type="button" data-act="muse" data-v="B">Usar como B</button></div>`;
+  return `<h3>${esc(title)}</h3>${mxOut(R)}<div class="mini">${mNames().map(n => `<button type="button" data-act="muse" data-v="${n}">Usar como ${n}</button>`).join('')}</div>`;
 }
 ACT.mop = b => run(() => {
   const op = b.dataset.v, t = S.mat.t;
@@ -123,6 +140,43 @@ ACT.mop = b => run(() => {
   const E = MX.eig(X);
   return `<h3>Valores y vectores propios de ${t}</h3>` + table(['', 'λ', 'Vector propio'], E.map((o, i) => [String(i + 1), fc(o.val), o.vec ? '[' + o.vec.map(p => fc(p)).join(', ') + ']' : '—'])) + notesHTML(['Cada vector está escalado para que su componente más grande valga 1.']);
 });
+ACT.mexpr = () => run(() => {
+  const src = String(S.mat.expr || '').trim();
+  const cache = {};
+  let big = 1;
+  const r = MXE.evaluate(src, nm => cache[nm] || (cache[nm] = readMat(nm), cache[nm].forEach(f => f.forEach(c => { big = Math.max(big, C.abs(c)); })), cache[nm]));
+  // limpia residuos de redondeo (p. ej. A·A⁻¹ − I da 2×10⁻¹⁶ en vez de 0)
+  const tol = 1e-12 * big, cl = c => [Math.abs(c[0]) < tol ? 0 : c[0], Math.abs(c[1]) < tol ? 0 : c[1]];
+  if (r.t === 's') return resHTML([[src, fc(cl(r.v))]]);
+  return mxRes(r.v.map(f => f.map(cl)), src);
+});
+ACT.mins = b => {
+  const el = $('#' + fid('mat.expr'));
+  let v = String(S.mat.expr || '');
+  const c = b.dataset.v;
+  if (c === '⌫') {
+    const st = el ? el.selectionStart ?? v.length : v.length;
+    v = v.slice(0, Math.max(0, st - 1)) + v.slice(st);
+    S.mat.expr = v; save(); if (el) { el.value = v; el.setSelectionRange(Math.max(0, st - 1), Math.max(0, st - 1)); }
+    return;
+  }
+  const ins = '·+−'.includes(c) ? ' ' + c + ' ' : c;
+  const st = el && el.selectionStart != null ? el.selectionStart : v.length, en = el && el.selectionEnd != null ? el.selectionEnd : v.length;
+  v = v.slice(0, st) + ins + v.slice(en);
+  S.mat.expr = v; save();
+  if (el) { el.value = v; const q = st + ins.length; el.setSelectionRange(q, q); }
+};
+ACT.madd = () => {
+  const names = mNames(), nx = MLET[names.length];
+  if (!nx) return;
+  if (!S.mat[nx]) S.mat[nx] = { r: '3', c: '3', v: [['0', '0', '0'], ['0', '0', '0'], ['0', '0', '0']] };
+  S.mat.names = [...names, nx]; save(); renderPro();
+};
+ACT.mdel = () => {
+  const names = mNames();
+  if (names.length <= 2) return;
+  S.mat.names = names.slice(0, -1); save(); renderPro();
+};
 ACT.mfill = b => { const m = S.mat[b.dataset.m]; const r = +m.r, c = +m.c; m.v = range(0, r - 1).map(i => range(0, c - 1).map(j => b.dataset.v === 'I' && i === j ? '1' : '0')); save(); renderPro(); };
 ACT.muse = b => { if (!LASTM) return; S.mat[b.dataset.v] = { r: String(LASTM.length), c: String(LASTM[0].length), v: LASTM.map(r => r.map(p2s)) }; save(); renderPro(); };
 ACT.swap = () => { [S.mat.A, S.mat.B] = [S.mat.B, S.mat.A]; save(); renderPro(); };
@@ -295,6 +349,7 @@ function boot(d) {
   $('#tHist').addEventListener('click', () => { const o = document.body.classList.toggle('hopen'); $('#tHist').setAttribute('aria-expanded', o); });
   $('#hclose').addEventListener('click', () => { document.body.classList.remove('hopen'); $('#tHist').setAttribute('aria-expanded', 'false'); });
   $('#hist').addEventListener('click', e => { if (e.target.id === 'hist') $('#hclose').click(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.p === 'mat.expr') { e.preventDefault(); ACT.mexpr(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('hopen')) $('#hclose').click(); });
   $('#hclear').addEventListener('click', () => { S.hist = []; save(); renderHist(); });
   $('#fixd').value = String(S.fixd);

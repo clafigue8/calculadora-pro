@@ -479,3 +479,150 @@ function realRoots(f, a, b, N = 2000) {
   }
   return roots.sort((p, q) => p - q);
 }
+
+// --- expresiones con matrices: A·B + C⁻¹ − 2D, Aᵀ, det(A), I ---
+const MXE = (() => {
+  const SUPS = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-' };
+  const FN = { det: 'det', inv: 'inv', inversa: 'inv', t: 'T', trans: 'T', transpuesta: 'T', tr: 'tr', traza: 'tr', rango: 'rank', rank: 'rank', rref: 'rref' };
+  function lex(s) {
+    const T = [];
+    let i = 0;
+    s = String(s).replace(/−/g, '-').replace(/[×*]/g, '·').replace(/÷/g, '/');
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      let m;
+      if ((m = s.slice(i).match(/^(\d+\.?\d*|\.\d+)(e[+\-]?\d+)?/i))) { T.push({ k: 'n', v: [parseFloat(m[0]), 0] }); i += m[0].length; continue; }
+      if ((m = s.slice(i).match(/^[a-záéíóú]{2,}/i)) && FN[m[0].toLowerCase()] && s.slice(i + m[0].length).trimStart()[0] === '(') { T.push({ k: 'f', v: FN[m[0].toLowerCase()] }); i += m[0].length; continue; }
+      if (/[ij]/.test(c)) { T.push({ k: 'n', v: [0, 1] }); i++; continue; }
+      if (c === 'T') { T.push(s.slice(i + 1).trimStart()[0] === '(' ? { k: 'f', v: 'T' } : { k: 'T' }); i++; continue; }
+      if (c === 'I') { T.push({ k: 'I' }); i++; continue; }
+      if (/[A-H]/.test(c)) { T.push({ k: 'm', v: c }); i++; continue; }
+      if (c === '°') { i++; continue; }
+      if ('+-·/^()∠'.includes(c)) { T.push({ k: c }); i++; continue; }
+      if (c === 'ᵀ' || c === "'") { T.push({ k: 'T' }); i++; continue; }
+      if (SUPS[c]) { let e = ''; while (i < s.length && SUPS[s[i]]) e += SUPS[s[i++]]; T.push({ k: 'sp', v: e }); continue; }
+      throw Error(`No entiendo «${c}» en la expresión`);
+    }
+    return T;
+  }
+  // valores: {t:'s', v:[re,im]} escalar, {t:'m', v:M} matriz, {t:'i', v:k} k·I
+  const S_ = v => ({ t: 's', v }), Mx = v => ({ t: 'm', v }), Id = v => ({ t: 'i', v });
+  const scM = (A, k) => A.map(r => r.map(c => C.mul(c, k)));
+  function add(a, b, s) {
+    if (s < 0) b = neg(b);
+    if (a.t === 's' && b.t === 's') return S_(C.add(a.v, b.v));
+    if (a.t === 'i' && b.t === 'i') return Id(C.add(a.v, b.v));
+    if (a.t === 'm' && b.t === 'm') return Mx(MX.add(a.v, b.v));
+    if (a.t === 'm' && b.t === 'i' || a.t === 'i' && b.t === 'm') {
+      const A = a.t === 'm' ? a.v : b.v, k = a.t === 'i' ? a.v : b.v;
+      MX.sq(A);
+      return Mx(MX.add(A, scM(MX.id(A.length), k)));
+    }
+    throw Error('No se puede sumar un número con una matriz; usa k·I si quieres sumar a la diagonal');
+  }
+  function neg(a) { return a.t === 'm' ? Mx(scM(a.v, [-1, 0])) : { t: a.t, v: C.neg(a.v) }; }
+  function mul(a, b) {
+    if (a.t === 'm' && b.t === 'm') return Mx(MX.mul(a.v, b.v));
+    if (a.t === 'm') return Mx(scM(a.v, b.v));
+    if (b.t === 'm') return Mx(scM(b.v, a.v));
+    if (a.t === 'i' || b.t === 'i') return Id(C.mul(a.v, b.v));
+    return S_(C.mul(a.v, b.v));
+  }
+  function div(a, b) {
+    if (b.t !== 's') throw Error('No se divide entre una matriz: multiplica por su inversa, por ejemplo A·B⁻¹');
+    if (a.t === 'm') return Mx(scM(a.v, C.div([1, 0], b.v)));
+    return { t: a.t, v: C.div(a.v, b.v) };
+  }
+  function pow(a, e) {
+    if (e === 'T') return a.t === 'm' ? Mx(MX.T(a.v)) : a;
+    const n = +e;
+    if (!Number.isInteger(n)) throw Error('La potencia de una matriz debe ser un entero');
+    if (a.t === 'm') return Mx(MX.pow(a.v, n));
+    let r = [1, 0];
+    for (let k = 0; k < Math.abs(n); k++) r = C.mul(r, a.v);
+    if (n < 0) r = C.div([1, 0], r);
+    return { t: a.t, v: r };
+  }
+  function fn(f, a) {
+    if (a.t === 'i') {
+      if (f === 'T') return a;
+      if (f === 'inv') return Id(C.div([1, 0], a.v));
+      throw Error(`${f}(I) necesita saber el tamaño de I; usa una matriz`);
+    }
+    if (a.t === 's') {
+      if (f === 'T' || f === 'det' || f === 'tr') return a;
+      if (f === 'inv') return S_(C.div([1, 0], a.v));
+      throw Error('Esa función es para matrices');
+    }
+    if (f === 'det') return S_(MX.det(a.v));
+    if (f === 'inv') return Mx(MX.inv(a.v));
+    if (f === 'T') return Mx(MX.T(a.v));
+    if (f === 'tr') return S_(MX.trace(a.v));
+    if (f === 'rank') return S_([rref(a.v).rank, 0]);
+    return Mx(rref(a.v).R);
+  }
+  function evaluate(src, get) {
+    const T = lex(src);
+    if (!T.length) throw Error('Escribe una expresión, por ejemplo A·B + C');
+    let p = 0;
+    const peek = () => T[p], eat = k => { if (T[p] && T[p].k === k) return T[p++]; return null; };
+    const need = k => { if (!eat(k)) throw Error(k === ')' ? 'Falta cerrar un paréntesis' : `Falta «${k}»`); };
+    const starts = t => t && ['n', 'm', 'I', 'f', '('].includes(t.k);
+    function expr() {
+      let a = term();
+      for (;;) { if (eat('+')) a = add(a, term(), 1); else if (eat('-')) a = add(a, term(), -1); else return a; }
+    }
+    function term() {
+      let a = unary();
+      for (;;) {
+        if (eat('·')) a = mul(a, unary());
+        else if (eat('/')) a = div(a, unary());
+        else if (starts(peek())) a = mul(a, power());
+        else return a;
+      }
+    }
+    function unary() { if (eat('-')) return neg(unary()); if (eat('+')) return unary(); return power(); }
+    function expo() {
+      if (eat('T')) return 'T';
+      const t = peek();
+      if (t && t.k === 'm' && t.v === 'T') { p++; return 'T'; }
+      let sg = 1;
+      if (eat('(')) { const v = expr(); need(')'); if (v.t !== 's' || !isReal(v.v)) throw Error('El exponente debe ser un número real'); return String(v.v[0]); }
+      if (eat('-')) sg = -1;
+      const n = eat('n');
+      if (!n) throw Error('Después de ^ va un número entero o T');
+      return String(sg * n.v[0]);
+    }
+    function power() {
+      let a = primary();
+      for (;;) {
+        if (eat('T')) a = pow(a, 'T');
+        else if (peek() && peek().k === 'sp') { const e = T[p++].v; if (!/^-?\d+$/.test(e)) throw Error('Exponente mal escrito'); a = pow(a, e); }
+        else if (eat('^')) a = pow(a, expo());
+        else return a;
+      }
+    }
+    function primary() {
+      const t = T[p++];
+      if (!t) throw Error('La expresión termina antes de tiempo');
+      if (t.k === 'n') {
+        if (!eat('∠')) return S_(t.v);
+        const sg = eat('-') ? -1 : 1, an = eat('n');
+        if (!an) throw Error('Después de ∠ va el ángulo, por ejemplo 5∠30');
+        const th = sg * an.v[0] * (DEG() ? Math.PI / 180 : 1);
+        return S_([t.v[0] * Math.cos(th), t.v[0] * Math.sin(th)]);
+      }
+      if (t.k === 'I') return Id([1, 0]);
+      if (t.k === 'm') return Mx(get(t.v));
+      if (t.k === 'f') { need('('); const v = expr(); need(')'); return fn(t.v, v); }
+      if (t.k === '(') { const v = expr(); need(')'); return v; }
+      throw Error('Hay un símbolo fuera de lugar en la expresión');
+    }
+    const r = expr();
+    if (p < T.length) throw Error('Sobra algo al final de la expresión');
+    if (r.t === 'i') throw Error('El resultado es k·I sin tamaño; combínalo con una matriz');
+    return r;
+  }
+  return { evaluate };
+})();
