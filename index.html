@@ -2687,7 +2687,7 @@ const DEF = {
   mat: {
     A: { r: '3', c: '3', v: [['2', '-1', '0'], ['-1', '2', '-1'], ['0', '-1', '2']] },
     B: { r: '3', c: '3', v: [['1', '0', '2'], ['0', '3', '1'], ['4', '1', '0']] },
-    k: '2', p: '2', t: 'A', names: ['A', 'B'], expr: 'A·B + 2B'
+    k: '2', p: '2', t: 'A', x: 'A', y: 'B', names: ['A', 'B'], expr: 'A·B + 2B'
   },
   met: { id: 'bis', dec: '6', v: metDefaults() },
   cir: loadCirEx('mdc')
@@ -3387,7 +3387,11 @@ function matHTML() {
   };
   const nx = MLET[names.length];
   const addB = nx ? `<button type="button" class="madd" data-act="madd">+ Agregar matriz ${nx}</button>` : `<p class="hint">Llegaste al máximo de 8 matrices (A a H).</p>`;
-  const bin = [['add', 'A + B'], ['sub', 'A − B'], ['mul', 'A · B'], ['bxa', 'B · A'], ['solve', 'Resolver A·X = B']];
+  if (!names.includes(S.mat.x)) S.mat.x = names[0];
+  if (!names.includes(S.mat.y)) S.mat.y = names.find(n => n !== S.mat.x) || names[0];
+  if (!names.includes(S.mat.t)) S.mat.t = names[0];
+  const X1 = S.mat.x, Y1 = S.mat.y;
+  const bin = [['add', `${X1} + ${Y1}`], ['sub', `${X1} − ${Y1}`], ['mul', `${X1} · ${Y1}`], ['bxa', `${Y1} · ${X1}`], ['solve', `Resolver ${X1}·X = ${Y1}`]];
   const un = [['det', 'Determinante'], ['inv', 'Inversa'], ['T', 'Transpuesta'], ['rank', 'Rango'], ['rref', 'Escalonada (RREF)'], ['tr', 'Traza'], ['pow', 'Potencia'], ['k', 'Por escalar k'], ['eig', 'Valores propios']];
   const chips = ['·', '+', '−', '(', ')', 'ᵀ', '⁻¹', '²', 'I', 'det(', 'inv(', 'tr(', ...names];
   return `<h2>Matrices</h2><p class="hint">Las celdas aceptan fracciones (1/3), raíces, complejos (2−3i) y fasores (5∠30). Puedes tener hasta 8 matrices, de la A a la H.</p>
@@ -3396,7 +3400,8 @@ function matHTML() {
   <p class="hint">Combina las matrices como en papel: A·B + C⁻¹ − 2D, Aᵀ·C, (A + B)², det(A)·C, A − 3I. También vale escribir A^T, A^-1 y A*B.</p>
   <div class="mini">${inp('mat.expr', 'Operación con matrices', 'mexpr', 'A·B + C⁻¹ − 2D')}<button type="button" class="go" data-act="mexpr">Calcular</button></div>
   <div class="mini chips">${chips.map(c => `<button type="button" data-act="mins" data-v="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" data-act="mins" data-v="⌫" aria-label="Borrar el último símbolo">⌫</button></div>
-  <h3>Con A y B</h3><div class="btns">${bin.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${l}</button>`).join('')}<button type="button" data-act="swap">Intercambiar A ↔ B</button></div>
+  <h3>Con dos matrices</h3><div class="row">${field('Primera', sel('mat.x', 'Primera matriz', names.map(n => [n, n]), 1), 'xs')}${field('Segunda', sel('mat.y', 'Segunda matriz', names.map(n => [n, n]), 1), 'xs')}</div>
+  <div class="btns">${bin.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${esc(l)}</button>`).join('')}<button type="button" data-act="swap">Intercambiar ${X1} ↔ ${Y1}</button></div>
   <h3>Con una matriz</h3><div class="row">${field('Aplicar a', sel('mat.t', 'Matriz', names.map(n => [n, n])), 'xs')}${field('Escalar k', inp('mat.k', 'Escalar k'), 'xs')}${field('Potencia n', inp('mat.p', 'Potencia n'), 'xs')}</div>
   <div class="btns">${un.map(([k, l]) => `<button type="button" data-act="mop" data-v="${k}">${l}</button>`).join('')}</div></div>${out}`;
 }
@@ -3413,16 +3418,17 @@ function mxRes(R, title) {
 ACT.mop = b => run(() => {
   const op = b.dataset.v, t = S.mat.t;
   if (['add', 'sub', 'mul', 'bxa', 'solve'].includes(op)) {
-    const A = readMat('A'), B = readMat('B');
-    if (op === 'add') return mxRes(MX.add(A, B), 'A + B');
-    if (op === 'sub') return mxRes(MX.add(A, B, -1), 'A − B');
-    if (op === 'mul') return mxRes(MX.mul(A, B), 'A · B');
-    if (op === 'bxa') return mxRes(MX.mul(B, A), 'B · A');
+    const x = S.mat.x || 'A', y = S.mat.y || 'B';
+    const A = readMat(x), B = readMat(y);
+    if (op === 'add') return mxRes(MX.add(A, B), `${x} + ${y}`);
+    if (op === 'sub') return mxRes(MX.add(A, B, -1), `${x} − ${y}`);
+    if (op === 'mul') return mxRes(MX.mul(A, B), `${x} · ${y}`);
+    if (op === 'bxa') return mxRes(MX.mul(B, A), `${y} · ${x}`);
     MX.sq(A);
-    if (A.length !== B.length) throw Error('B debe tener tantas filas como A');
+    if (A.length !== B.length) throw Error(`${y} debe tener tantas filas como ${x}`);
     const { R, rank } = rref(A.map((r, i) => [...r, ...B[i]]), A.length);
-    if (rank < A.length) throw Error('A es singular: el sistema no tiene solución única');
-    return mxRes(R.map(r => r.slice(A.length)), 'X = A⁻¹ · B');
+    if (rank < A.length) throw Error(`${x} es singular: el sistema no tiene solución única`);
+    return mxRes(R.map(r => r.slice(A.length)), `X = ${x}⁻¹ · ${y}`);
   }
   const X = readMat(t);
   if (op === 'det') { const d = MX.det(X); return resHTML([[`det(${t})`, fc(d)]]) + notesHTML([C.abs(d) === 0 ? 'La matriz es singular: no tiene inversa.' : 'La matriz es invertible.']); }
@@ -3475,7 +3481,7 @@ ACT.mdel = () => {
 };
 ACT.mfill = b => { const m = S.mat[b.dataset.m]; const r = +m.r, c = +m.c; m.v = range(0, r - 1).map(i => range(0, c - 1).map(j => b.dataset.v === 'I' && i === j ? '1' : '0')); save(); renderPro(); };
 ACT.muse = b => { if (!LASTM) return; S.mat[b.dataset.v] = { r: String(LASTM.length), c: String(LASTM[0].length), v: LASTM.map(r => r.map(p2s)) }; save(); renderPro(); };
-ACT.swap = () => { [S.mat.A, S.mat.B] = [S.mat.B, S.mat.A]; save(); renderPro(); };
+ACT.swap = () => { const x = S.mat.x || 'A', y = S.mat.y || 'B'; if (x === y) return; [S.mat[x], S.mat[y]] = [S.mat[y], S.mat[x]]; save(); renderPro(); };
 
 // ---------- métodos ----------
 function metHTML() {
@@ -3653,7 +3659,25 @@ function boot(d) {
   document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.addEventListener('click', () => setMode('pro', b.dataset.tab)));
 
-  document.addEventListener('input', e => { const t = e.target; if (t.dataset && t.dataset.p && t.tagName !== 'SELECT') { setP(t.dataset.p, t.value); save(); grInput(t.dataset.p); } });
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('cell')) {
+      const v = t.value.replace(/^(\s*[-−]?)0+(?=\d)/, '$1');
+      if (v !== t.value) { const k = t.value.length - v.length, pos = Math.max(0, (t.selectionStart || v.length + k) - k); t.value = v; try { t.setSelectionRange(pos, pos); } catch (_) {} }
+    }
+    if (t.dataset && t.dataset.p && t.tagName !== 'SELECT') { setP(t.dataset.p, t.value); save(); grInput(t.dataset.p); }
+  });
+  // al tocar una celda, su contenido queda seleccionado y se reemplaza al escribir
+  let selOnUp = null;
+  document.addEventListener('focusin', e => {
+    const t = e.target;
+    if (!(t.classList && t.classList.contains('cell')) || t.tagName !== 'INPUT') return;
+    selOnUp = t;
+    const all = () => { try { t.setSelectionRange(0, t.value.length); } catch (_) { t.select(); } };
+    all(); setTimeout(all, 0); setTimeout(all, 60);
+  });
+  document.addEventListener('mouseup', e => { if (selOnUp && e.target === selOnUp) { e.preventDefault(); selOnUp = null; } });
+  document.addEventListener('touchend', () => { const t = selOnUp; if (t) setTimeout(() => { if (document.activeElement === t) { try { t.setSelectionRange(0, t.value.length); } catch (_) {} } selOnUp = null; }, 0); });
   document.addEventListener('change', e => {
     const t = e.target;
     if (!t.dataset || !t.dataset.p) return;
