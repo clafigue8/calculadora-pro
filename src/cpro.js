@@ -160,6 +160,8 @@ function cproBuild() {
 }
 const cproName = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `calculadora-pro-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.cpro`; };
 function cproMsg(t, bad) { const e = $('#cpmsg'); if (e) { e.textContent = t; e.classList.toggle('bad', !!bad); } }
+let CPRO_DL = null;
+try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(d => { CPRO_DL = d; }).catch(() => {}); } catch (e) { /* fuera de Claude */ }
 function cproExport() {
   let txt;
   try { txt = JSON.stringify(cproBuild(), null, 1); } catch (e) { cproMsg(e.message, true); return; }
@@ -175,6 +177,13 @@ function cproExport() {
       cproMsg('Listo: se descargó ' + name + '. Si no aparece, copia el texto de abajo.');
     } catch (e) { cproMsg('No pude guardar el archivo aquí. Copia el texto de abajo.', true); }
   };
+  if (CPRO_DL) { // dentro de Claude: el visor guarda el archivo
+    const n2 = name + '.json';
+    CPRO_DL.save({ filename: n2, data: txt })
+      .then(() => cproMsg('Listo: se guardó ' + n2 + '. Para la calculadora física, cámbiale el nombre a ' + name + '.'))
+      .catch(e => cproMsg(e && e.code === 'declined' ? 'Cancelaste el guardado. Tus datos siguen aquí.' : 'No pude guardar el archivo aquí. Copia el texto de abajo.', !(e && e.code === 'declined')));
+    return;
+  }
   let file = null;
   try { file = new File([blob], name, { type: 'application/json' }); } catch (e) { /* sin File */ }
   if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
