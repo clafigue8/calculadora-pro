@@ -307,7 +307,7 @@ header.top{padding:4px 2px 8px}
 .kc>em .ki i{width:7px;height:6px;border-width:1.2px}
 .device .k{border-radius:8px 8px 12px 12px;transition:transform .05s,box-shadow .05s;-webkit-user-select:none;user-select:none}
 .device .k:active{transform:translateY(2px)}
-.device .k.fn{background:linear-gradient(var(--kf1),var(--kf2));color:var(--kft);font-size:15px;min-height:0;box-shadow:0 3px 0 var(--kfs),inset 0 1px 0 rgba(255,255,255,.12)}
+.device .k.fn{background:linear-gradient(var(--kf1),var(--kf2));color:var(--kft);font-size:15px;min-height:34px;box-shadow:0 3px 0 var(--kfs),inset 0 1px 0 rgba(255,255,255,.12)}
 .device .k.fn:active{box-shadow:0 1px 0 var(--kfs)}
 .device .k.mod{background:linear-gradient(var(--km1),var(--km2));color:var(--kft);font-size:13px;box-shadow:0 3px 0 var(--kfs),inset 0 1px 0 rgba(255,255,255,.12)}
 .device .k.k2{background:linear-gradient(#ffc76a,#f0a02e);color:#2a1700;font-weight:700;font-size:14px;box-shadow:0 3px 0 #7a4c0c}
@@ -364,7 +364,7 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
   .dpad .dc{left:34%!important;top:30%!important;width:32%!important;height:40%!important}
   #fkeys{flex:5 1 0;min-height:0;grid-template-rows:repeat(5,1fr);gap:1px 6px}
   .kc{min-height:0}
-  .kc>.k{flex:1;min-height:0}
+  #normal .kc>.k{flex:1;min-height:0}
   #nkeys{flex:4.2 1 0;min-height:0;grid-template-rows:repeat(4,1fr);grid-auto-rows:unset;gap:clamp(5px,1dvh,8px) 7px;margin-top:2px}
   #nkeys .k{min-height:0}
   body[data-mode=normal] footer{padding-top:14px}
@@ -553,6 +553,10 @@ function prep(s) {
     .replace(/(\d*\.?\d+)%/g, '($1/100)');
   const T = String.raw`(?:\d*\.?\d+(?:e[+-]?\d+)?|\([^()]*\)|[a-zA-Z_]\w*)`;
   s = s.replace(new RegExp(`(${T})\\s*∠\\s*(-?${T})`, 'g'), 'pol($1,$2)');
+  // cierra solos los paréntesis que quedaron abiertos al final, como en una calculadora
+  let open = 0;
+  for (const ch of s) { if (ch === '(') open++; else if (ch === ')' && open > 0) open--; }
+  if (open > 0) s += ')'.repeat(open);
   return s;
 }
 let ANS = 0;

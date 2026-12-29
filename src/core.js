@@ -79,6 +79,10 @@ function prep(s) {
     .replace(/(\d*\.?\d+)%/g, '($1/100)');
   const T = String.raw`(?:\d*\.?\d+(?:e[+-]?\d+)?|\([^()]*\)|[a-zA-Z_]\w*)`;
   s = s.replace(new RegExp(`(${T})\\s*∠\\s*(-?${T})`, 'g'), 'pol($1,$2)');
+  // cierra solos los paréntesis que quedaron abiertos al final, como en una calculadora
+  let open = 0;
+  for (const ch of s) { if (ch === '(') open++; else if (ch === ')' && open > 0) open--; }
+  if (open > 0) s += ')'.repeat(open);
   return s;
 }
 let ANS = 0;
