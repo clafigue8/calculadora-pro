@@ -286,16 +286,27 @@ header.top{padding:4px 2px 8px}
 .solar i{width:13px;height:8px;background:linear-gradient(#4a3a30,#2a1f19);border-radius:1px}
 .bezel{background:#090b0f;border-radius:14px;padding:7px;box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.06)}
 .disp{background:var(--lcd);color:var(--lcd-t);border-radius:6px;padding:0 10px 6px;min-height:150px;box-shadow:inset 0 0 12px rgba(0,0,0,.12)}
+#normal .disp{height:300px;overflow:hidden}
 .ind{margin:0 -10px 4px;padding:3px 8px;background:#24364f;color:#dce8f5;border-radius:6px 6px 0 0;font:600 11px/1.4 Inter,sans-serif;min-height:20px;align-items:center}
 #indS{display:flex;gap:8px}
 #indS b{padding:0 5px;border-radius:3px}
 #indS .i2{background:#ffb84d;color:#241500}#indS .ih{background:#6fc3ff;color:#06233a}
 #indM{color:#ffd28a}
-#scrh{display:flex;flex-direction:column;gap:1px;font-size:14px;color:var(--lcd-m)}
-.shl{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px dotted #c3ccd6;padding:1px 0;min-height:24px;overflow:hidden}
-.shl .she{font-size:14px;overflow:hidden}
-.shr{font-weight:600;color:var(--lcd-t);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
-#ein{color:var(--lcd-t);min-height:54px;font-size:24px}
+#scrh{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:0;font-size:17px;color:var(--lcd-t);scrollbar-width:thin;-webkit-user-select:text;user-select:text}
+#scrh>.shl:first-child{margin-top:auto}
+.shl{position:relative;display:block;border-bottom:1px dotted #c3ccd6;padding:4px 2px 5px;cursor:pointer;border-radius:4px}
+.shl .she{display:inline-flex;font-size:17px;color:var(--lcd-t);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.shr{display:flex;flex-direction:column;align-items:flex-start;font-weight:600;color:var(--lcd-t);font-size:18px}
+.shv{display:flex;align-items:center;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.shl.sel{background:rgba(36,54,79,.1)}
+.shcp{position:absolute;right:4px;top:4px;min-height:32px;padding:0 12px;border:0;border-radius:999px;background:#24364f;color:#fff;font:600 13px Inter,sans-serif}
+.ansv>.mr{display:inline-flex;align-items:center}
+.indr{display:flex;align-items:center;gap:8px}
+#scopy{border:1px solid rgba(220,232,245,.45);background:none;color:#dce8f5;border-radius:999px;font:600 11px Inter,sans-serif;padding:2px 10px;min-height:22px}
+.smsg{margin:2px 0 0;font:600 12px Inter,sans-serif;color:#24364f;text-align:center}
+#ein{color:var(--lcd-t);min-height:48px;font-size:24px;justify-content:flex-start}
+#ein>.mr{margin-left:0}
+#res{align-items:flex-start}
 #ein .zero{color:#9aa5b1}
 #res{color:var(--lcd-m)}
 #res.done{color:var(--lcd-t)}
@@ -372,7 +383,7 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
   body[data-mode=normal] .app{padding:4px 6px 0}
   #normal.device{height:calc(100dvh - 8px - env(safe-area-inset-bottom));min-height:560px;max-height:980px;display:flex;flex-direction:column;flex:none}
   #normal .bezel{flex:none}
-  #normal .disp{min-height:clamp(118px,24dvh,240px);max-height:40dvh;overflow:auto}
+  #normal .disp{height:clamp(170px,30dvh,300px);min-height:0;max-height:none;overflow:hidden}
   #normal .soft{margin:8px 2px 5px;flex:none}
   #normal .soft button{min-height:clamp(26px,3.6dvh,34px)}
   #normal #keys{flex:1;min-height:0;display:flex;flex-direction:column;gap:clamp(4px,.8dvh,8px);padding:2px 0 0}
@@ -429,8 +440,9 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
   <div class="dtop"><span class="dname">Calculadora <b>pro</b></span><span class="solar" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
   <div class="bezel">
     <div class="disp">
-      <div class="ind"><span id="indS"></span><span id="indM"></span></div>
-      <div id="scrh" aria-hidden="true"></div>
+      <div class="ind"><span id="indS"></span><span class="indr"><span id="indM"></span><button type="button" id="scopy" aria-label="Copiar todas las cuentas">Copiar todo</button></span></div>
+      <div id="scrh" role="log" aria-label="Cuentas hechas; toca una para copiarla"></div>
+      <p id="smsg" class="smsg" role="status" hidden></p>
       <div id="ein" class="nat ein" role="textbox" aria-label="Expresión; toca para mover el cursor" tabindex="0"></div>
       <div id="res" aria-live="polite"></div>
       <div class="rfoot"><span id="rnote"></span><button type="button" id="psteps" hidden>Ver pasos</button></div>
@@ -1845,7 +1857,7 @@ function serRow(row) {
   for (const n of row) {
     let s;
     if (n.t === 'c') {
-      s = n.v[0] === '#' && n.v.length > 1 ? tokenStr(n.v) : n.v === 'x' || n.v === 'i' ? '(' + n.v + ')' : n.v === 'mod' ? ' mod ' : n.v === 'Ans' ? '(ans)' : TOKMAP[n.v] ?? n.v;
+      s = n.v[0] === '#' && n.v.length > 1 ? tokenStr(n.v) : n.v === 'x' || n.v === 'i' ? '(' + n.v + ')' : n.v === 'mod' ? ' mod ' : n.v === 'Ans' ? (n.a ? '(' + n.a + ')' : '(ans)') : TOKMAP[n.v] ?? n.v;
       if (/^[0-9.]$/.test(s) && P.length && /^[0-9.]+$/.test(P[P.length - 1])) { P[P.length - 1] += s; continue; }
     } else {
       SLOTS[n.t].forEach(k => { if (!n[k].length) throw Error('Completa los espacios vacíos'); });
@@ -1913,9 +1925,14 @@ function drawRow(row, path, opt, nested) {
   row.forEach((n, i) => {
     if (curHere && opt.cur.i === i) addCur();
     let e;
-    if (n.t === 'c') {
+    if (n.t === 'c' && n.v === 'Ans' && n.a && typeof ansRow === 'function') {
+      // Ans muestra el número que valía al usarlo
+      e = document.createElement('span'); e.className = 'ch ansv';
+      e.appendChild(drawRow(ansRow(n), null, null, true));
+    } else if (n.t === 'c') {
       e = document.createElement('span');
-      const v = dispChar(n.v);
+      let v = dispChar(n.v);
+      if (v === '.' && !opt && !(i > 0 && row[i - 1].t === 'c' && /^[0-9]$/.test(row[i - 1].v))) v = '0.';
       e.className = 'ch' + (OPS.has(v) ? ' op' : '') + (n.v === 'x' ? ' vx' : '') + (n.v === 'i' ? ' vi' : '') + (n.v[0] === '#' && n.v.length > 1 ? ' cst' : '');
       e.textContent = v;
     } else if (n.t === 'frac') {
@@ -2982,24 +2999,83 @@ function renderKeys() {
 
 // --- editor en pantalla ---
 function setTree(t) { edSet(t); S.tree = ED.root; }
-function renderScrh() {
+// --- Ans con su valor: se guarda el número exacto en la ficha ---
+function vkeep(v) {
+  if (typeof v === 'number') return String(v);
+  if (v && v.isComplex) return '(' + String(v.re) + (v.im < 0 ? ' - ' : ' + ') + String(Math.abs(v.im)) + 'i)';
+  return M.format(v, { precision: 17 });
+}
+const ANSC = new Map();
+function ansVal(n) {
+  if (!ANSC.has(n.a)) { let v = null; try { v = M.evaluate(n.a); } catch (e) { v = null; } ANSC.set(n.a, v); }
+  return ANSC.get(n.a);
+}
+function ansNode() { return { t: 'c', v: 'Ans', a: vkeep(ANS), d: !!S.ansd }; }
+function loadAns() { try { ANS = M.evaluate(S.ansk || S.ans || '0'); } catch (e) { ANS = 0; } }
+function ansRow(n) {
+  const v = ansVal(n);
+  if (v === null || v === undefined) return [NC('Ans')];
+  const row = valueRow(v, S.exact && !n.d);
+  const lin = copyText(row);
+  const compound = /^[−-]/.test(lin) || /[+−∠]/.test(lin.slice(1));
+  return compound ? [NC('('), ...row, NC(')')] : row;
+}
+// fichas Ans sin valor (de versiones anteriores): toman el resultado de la cuenta anterior
+function bindRow(row, k, d) {
+  (row || []).forEach(n => {
+    if (n.t === 'c') { if (n.v === 'Ans' && !n.a && k) { n.a = k; n.d = d; } }
+    else SLOTS[n.t].forEach(s => bindRow(n[s], k, d));
+  });
+}
+function bindAll() {
+  let k = null, d = false;
+  for (let i = S.hist.length - 1; i >= 0; i--) {
+    const h = S.hist[i];
+    if (!h.tree) h.tree = rowFromText(h.e || '');
+    bindRow(h.tree, k, d);
+    if (h.v !== null && h.v !== undefined) { k = h.k || h.v; d = h.ex === undefined ? /\./.test(h.r || '') : !h.ex; }
+  }
+}
+// con decimales escritos, el resultado sale en decimal; con fracciones, en fracción
+function hasDec(row) {
+  return (row || []).some(n => n.t === 'c' ? n.v === '.' || (n.v === 'Ans' && n.a && n.d) : SLOTS[n.t].some(s => hasDec(n[s])));
+}
+const effEx = t => S.exact && !hasDec(t);
+let SCRSIG = '';
+function entryRows(h) { return h.rows ? h.rows : [[NC(h.r || '')]]; }
+function renderScrh(force) {
   const B = $('#scrh');
   if (!B) return;
+  bindAll();
+  const sig = S.hist.length + '|' + (S.hist[0] ? JSON.stringify(S.hist[0]).length + ':' + S.hist[0].ex : '') + '|' + S.exact + S.cpx + S.fmt;
+  if (!force && sig === SCRSIG) return;
+  SCRSIG = sig;
   B.innerHTML = '';
-  const list = S.hist.slice(fresh ? 1 : 0, (fresh ? 1 : 0) + 2).reverse();
-  list.forEach(h => {
-    const d = document.createElement('div'); d.className = 'shl';
-    d.appendChild(staticRow(h.tree || rowFromText(h.e || ''), 'she'));
-    const r = document.createElement('span'); r.className = 'shr'; r.textContent = h.r || '';
-    d.appendChild(r); B.appendChild(d);
+  S.hist.slice().reverse().forEach((h, j) => {
+    const d = document.createElement('div'); d.className = 'shl'; d.__line = histLine(h);
+    d.dataset.i = S.hist.length - 1 - j;
+    d.appendChild(staticRow(h.tree, 'she'));
+    const r = document.createElement('div'); r.className = 'shr';
+    const rows = entryRows(h);
+    rows.forEach((row, k) => {
+      const w = document.createElement('div'); w.className = 'shv';
+      const word = !h.rows && resWord(h.r);
+      if (k === 0 && !word && !(row[0] && row[0].t === 'c' && /^[x=]/.test(row[0].v))) { const q = document.createElement('span'); q.className = 'ch'; q.textContent = '='; w.appendChild(q); }
+      w.appendChild(staticRow(row));
+      r.appendChild(w);
+    });
+    d.appendChild(r);
+    B.appendChild(d);
   });
+  B.classList.toggle('empty', !S.hist.length);
+  B.scrollTop = B.scrollHeight;
 }
 function drawEditor() {
   renderScrh();
   const box = $('#ein');
   box.innerHTML = '';
   const r = drawRow(ED.root, [], { cur: ED.cur }, false);
-  if (!ED.root.length) { const p = document.createElement('span'); p.className = 'zero'; p.textContent = '0'; r.appendChild(p); }
+  if (!ED.root.length && !S.hist.length) { const p = document.createElement('span'); p.className = 'zero'; p.textContent = '0'; r.appendChild(p); }
   box.appendChild(r);
   const c = box.querySelector('.cu');
   if (c) { const bx = box.getBoundingClientRect(), cx = c.getBoundingClientRect(); if (cx.right > bx.right - 8 || cx.left < bx.left + 8) box.scrollLeft += cx.left - bx.left - bx.width / 2; }
@@ -3009,7 +3085,7 @@ function startFresh(op) {
   if (!fresh) return;
   fresh = false;
   $('#res').classList.remove('done');
-  setTree(op ? [NC('Ans')] : []);
+  setTree(op ? [ansNode()] : []);
 }
 const CONT = /^(I:[+−×÷!%]|T:(pow|pow2|pow3|powm1|e10)|I: mod )$/;
 function act(a) {
@@ -3017,7 +3093,7 @@ function act(a) {
   if (a.startsWith('I:') || a.startsWith('T:')) startFresh(CONT.test(a));
   if (a.startsWith('I:')) {
     const t = a.slice(2);
-    edInsert(t === 'Ans' || t === ' mod ' || t.length === 1 || t[0] === '#' || /^[a-zA-Z][^()]*\($/.test(t) ? [NC(t === ' mod ' ? 'mod' : t)] : [...t].map(NC));
+    if (t === 'Ans') edInsert([ansNode()]); else edInsert(t === ' mod ' || t.length === 1 || t[0] === '#' || /^[a-zA-Z][^()]*\($/.test(t) ? [NC(t === ' mod ' ? 'mod' : t)] : [...t].map(NC));
   } else if (a.startsWith('T:')) edTemplate(a.slice(2));
   else if (a === 'left') edLeft();
   else if (a === 'right') edRight();
@@ -3038,7 +3114,11 @@ function act(a) {
   else if (a === 'del') { if (fresh) { fresh = false; $('#res').classList.remove('done'); } edDelete(); }
   else if (a === 'ac') { fresh = false; LAST = null; setTree([]); showRes(null); }
   else if (a === 'eq') return equals();
-  else if (a === 'sd') { S.exact = !S.exact; save(); renderInd(); if (fresh && LAST) showRes(LAST); else preview(); return; }
+  else if (a === 'sd') {
+    const h = S.hist[0];
+    if (fresh && h && h.rows && h.alt) { [h.rows, h.alt] = [h.alt, h.rows]; h.ex = !h.ex; S.ansd = !h.ex; save(); renderScrh(true); return; }
+    S.exact = !S.exact; save(); renderInd(); drawEditor(); preview(); return;
+  }
   else if (a === 'const') return openConst();
   else if (a === 'mr') { startFresh(false); edInsert([NC('#M')]); }
   else if (a === 'mc' || a === 'mp' || a === 'mm') return memOp(a);
@@ -3090,14 +3170,16 @@ function preview() {
   try {
     const v = M.evaluate(prep(serRow(t)), scope());
     if (v === undefined || typeof v === 'function') return showRes(null);
-    showRes({ mk: ex => [[NC('='), ...valueRow(v, ex)]] }, 'pv');
+    const ex0 = effEx(t);
+    showRes({ mk: () => [[NC('='), ...valueRow(v, ex0)]] }, 'pv');
   } catch (e) { showRes(null); }
 }
 function equals() {
   const t = ED.root;
-  if (!t.length) return;
+  if (!t.length) return; // tras =, volver a tocar = no recalcula nada
   try {
     let L, v = null;
+    const ex = effEx(t);
     if (needsSolve(t)) {
       const r = solveOrExpand(t);
       L = { mk: r.mk, steps: r.steps, text: r.text };
@@ -3106,17 +3188,24 @@ function equals() {
       v = M.evaluate(prep(serRow(t)), scope());
       if (v === undefined || typeof v === 'function') throw Error('Expresión incompleta');
       const steps = hasCalc(t) ? [{ t: 'Expresión:', r: t }, { t: calcNote(t) }] : null;
-      L = { mk: ex => [valueRow(v, ex)], steps, text: fval(v) };
+      L = { mk: e => [valueRow(v, e)], steps, text: fval(v) };
     }
-    if (v !== null && v !== undefined) { ANS = v; S.ans = vstr(v); }
+    const rows = L.mk(ex), alt = L.mk(!ex);
+    const h = { tree: JSON.parse(JSON.stringify(t)), r: L.text, v: null, rows, ex };
+    if (JSON.stringify(alt) !== JSON.stringify(rows)) h.alt = alt;
+    if (v !== null && v !== undefined) { ANS = v; S.ans = vstr(v); S.ansk = vkeep(v); S.ansd = !ex; h.v = S.ans; h.k = S.ansk; }
     LAST = L;
-    showRes(L, 'done');
-    const note = S.ang === 'deg' && hasCalc(t) && hasTrig(t) ? 'Integrales, derivadas, sumas y límites se calculan en radianes.' : '';
-    $('#rnote').textContent = note;
-    S.hist.unshift({ tree: JSON.parse(JSON.stringify(t)), r: L.text, v: v !== null && v !== undefined ? S.ans : null });
+    S.hist.unshift(h);
     S.hist = S.hist.slice(0, 60);
-    renderHist();
+    const note = S.ang === 'deg' && hasCalc(t) && hasTrig(t) ? 'Integrales, derivadas, sumas y límites se calculan en radianes.' : '';
+    HI = -1;
+    setTree([]);
     fresh = true; save();
+    showRes(null);
+    $('#rnote').textContent = note;
+    $('#psteps').hidden = !(L.steps && L.steps.length > 1);
+    drawEditor();
+    renderHist();
   } catch (e) {
     showRes(trErr(e), 'err');
   }
@@ -3178,7 +3267,8 @@ function copyText(row) {
     let t;
     if (n.t === 'c') {
       const v = n.v;
-      if (v === '#M') t = 'M';
+      if (v === 'Ans' && n.a) { t = copyText(ansRow(n)); if (/\//.test(t) && !CP_WRAPPED(t)) t = '(' + t + ')'; }
+      else if (v === '#M') t = 'M';
       else if (v[0] === '#' && v.length > 1) t = (CONSTMAP[v.slice(1)] || [0, '?'])[1];
       else t = v === ' mod ' ? ' mod ' : v;
       if (['×', '÷', '+', '−', '=', '∠', '<', '>', '≤', '≥'].includes(v)) t = ' ' + v + ' ';
@@ -3199,7 +3289,7 @@ function copyText(row) {
     else t = '';
     o += t;
   });
-  o = o.replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')');
+  o = o.replace(/(^|[^0-9])\./g, '$10.').replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')');
   return o;
 }
 // cierra los paréntesis que quedaron abiertos, como al calcular
@@ -3207,9 +3297,9 @@ function closeParens(t) { let d = 0; for (const ch of t) { if (ch === '(') d++; 
 const resWord = r => /^x/.test(r || '') || /^=/.test(r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(r || '');
 function histLine(h) {
   const e = closeParens(copyText(h.tree || rowFromText(h.e || '')));
-  const r = h.r || '';
+  const r = h.rows ? h.rows.map(copyText).join('; ') : h.r || '';
   if (!r || r === e) return e;
-  return e + (resWord(r) ? '  →  ' : ' = ') + r;
+  return e + (resWord(r) || /^[x=]/.test(r) ? '  →  ' : ' = ') + r;
 }
 // la operación que está en pantalla, con su resultado si se puede calcular
 function currentLine() {
@@ -3222,12 +3312,12 @@ function currentLine() {
     const v = M.evaluate(prep(serRow(t)), scope());
     if (v === undefined || typeof v === 'function') return e;
     let r = fval(v);
-    try { r = copyText(valueRow(v, S.exact)) || r; } catch (err) { /* usa el decimal */ }
+    try { r = copyText(valueRow(v, effEx(t))) || r; } catch (err) { /* usa el decimal */ }
     return r === e ? e : e + ' = ' + r;
   } catch (err) { return e; }
 }
-function copyPlain(txt, ok) {
-  const msg = t => { const m = $('#hmsg'); if (m) { m.textContent = t; m.hidden = false; clearTimeout(copyPlain.tm); copyPlain.tm = setTimeout(() => { m.hidden = true; }, 2500); } };
+function copyPlain(txt, ok, where) {
+  const msg = t => { const m = $(where || (document.body.classList.contains('hopen') ? '#hmsg' : '#smsg')); if (m) { m.textContent = t; m.hidden = false; clearTimeout(copyPlain.tm); copyPlain.tm = setTimeout(() => { m.hidden = true; }, 2500); } };
   const old = () => {
     const ta = document.createElement('textarea');
     ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
@@ -3250,6 +3340,7 @@ function renderHist() {
   const cur = currentLine();
   const all = $('#hcopy'); if (all) all.disabled = !S.hist.length && !cur;
   L.innerHTML = '';
+  renderScrh(true);
   if (!S.hist.length && !cur) { L.innerHTML = '<li class="empty">Aquí aparecen tus cálculos. Toca la operación para editarla o el resultado para usarlo.</li>'; return; }
   const mkCopy = (txt, lab) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'hcp'; c.dataset.cp = txt; c.textContent = 'Copiar'; c.setAttribute('aria-label', 'Copiar ' + lab); return c; };
   const mkLine = txt => { const d = document.createElement('div'); d.className = 'hpl'; d.textContent = txt; return d; };
@@ -3281,7 +3372,7 @@ function toggle(k) {
   if (k === 'fmt') S.fmt = { auto: 'sci', sci: 'eng', eng: 'fix', fix: 'auto' }[S.fmt];
   if (k === 'cpx') S.cpx = { rect: 'j', j: 'polar', polar: 'rect' }[S.cpx] || 'rect';
   save(); renderInd(); drawEditor();
-  if (fresh && LAST) showRes(LAST, 'done'); else preview();
+  if (!fresh) preview();
   if (S.mode === 'pro' && k !== 'fmt') renderPro();
 }
 // --- constantes ---
@@ -3402,8 +3493,30 @@ function bootNormal() {
     else if (/^[1-7]$/.test(e.key) && !(e.target && /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))) { pickApp(APPS[+e.key - 1][0]); e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   if (!Array.isArray(S.tree)) S.tree = S.expr ? rowFromText(S.expr) : [];
+  bindRow(S.tree, S.ansk || S.ans, !!S.ansd);
   edSet(S.tree);
   renderKeys(); renderHist();
+  // pantalla en lista: tocar una cuenta la marca para copiarla
+  const SH = $('#scrh');
+  SH.addEventListener('click', e => {
+    const cp = e.target.closest('.shcp');
+    if (cp) { const d = cp.closest('.shl'); copyPlain(d.__line, 'Copié: ' + d.__line); return; }
+    const d = e.target.closest('.shl');
+    if (!d) return;
+    const on = !d.classList.contains('sel');
+    SH.querySelectorAll('.shl.sel').forEach(x => { x.classList.remove('sel'); x.querySelector('.shcp')?.remove(); });
+    if (on) { d.classList.add('sel'); const b = document.createElement('button'); b.type = 'button'; b.className = 'shcp'; b.textContent = 'Copiar'; b.setAttribute('aria-label', 'Copiar ' + d.__line); d.appendChild(b); }
+  });
+  // al copiar con la selección del sistema, pega texto limpio, una cuenta por línea
+  document.addEventListener('copy', e => {
+    const sel = window.getSelection && window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+    const els = [...SH.querySelectorAll('.shl')].filter(el => sel.containsNode(el, true));
+    if (!els.length || !e.clipboardData) return;
+    e.clipboardData.setData('text/plain', els.map(el => el.__line).join('\n'));
+    e.preventDefault();
+  });
+  $('#scopy').addEventListener('click', () => { const ls = allLines(); if (!ls.length) return copyPlain('', '', '#smsg'); copyPlain(ls.join('\n'), 'Copié ' + ls.length + (ls.length === 1 ? ' línea.' : ' líneas.'), '#smsg'); });
   drawEditor(); preview();
   const keys = $('#keys');
   keys.addEventListener('mousedown', e => { if (e.target.closest('.k')) e.preventDefault(); });
@@ -3778,7 +3891,7 @@ function boot(d) {
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* nada */ }
   S = merge(JSON.parse(JSON.stringify(DEF)), d && Object.keys(d).length ? d : saved);
   if (!Array.isArray(S.hist)) S.hist = [];
-  try { ANS = M.evaluate(S.ans); } catch (e) { ANS = 0; }
+  loadAns();
   window.claude?.hot?.snapshot?.(() => S);
 
   renderInd();
@@ -4496,7 +4609,7 @@ function cproApply(txt) {
   for (const k in o) if (!CPRO_KNOWN.includes(k)) T.cproResto[k] = o[k];
   } catch (e) { S = OLD; throw e; }
   CPRO_UNDO = JSON.stringify(OLD);
-  if (ansV !== null) ANS = ansV;
+  if (ansV !== null) { ANS = ansV; S.ansk = vkeep(ansV); S.ansd = false; }
   save();
   cproRefresh();
   const de = o.origen === 'aparato' ? ' de la calculadora física' : '';
@@ -4514,7 +4627,7 @@ function cproImportText(txt) {
 function cproUndo() {
   if (!CPRO_UNDO) return;
   S = JSON.parse(CPRO_UNDO); CPRO_UNDO = null;
-  try { ANS = M.evaluate(S.ans || '0'); } catch (e) { ANS = 0; }
+  loadAns();
   save(); cproRefresh();
   cproMsg('Volví a tus datos de antes de importar.');
 }

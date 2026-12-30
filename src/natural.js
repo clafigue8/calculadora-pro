@@ -12,7 +12,7 @@ function serRow(row) {
   for (const n of row) {
     let s;
     if (n.t === 'c') {
-      s = n.v[0] === '#' && n.v.length > 1 ? tokenStr(n.v) : n.v === 'x' || n.v === 'i' ? '(' + n.v + ')' : n.v === 'mod' ? ' mod ' : n.v === 'Ans' ? '(ans)' : TOKMAP[n.v] ?? n.v;
+      s = n.v[0] === '#' && n.v.length > 1 ? tokenStr(n.v) : n.v === 'x' || n.v === 'i' ? '(' + n.v + ')' : n.v === 'mod' ? ' mod ' : n.v === 'Ans' ? (n.a ? '(' + n.a + ')' : '(ans)') : TOKMAP[n.v] ?? n.v;
       if (/^[0-9.]$/.test(s) && P.length && /^[0-9.]+$/.test(P[P.length - 1])) { P[P.length - 1] += s; continue; }
     } else {
       SLOTS[n.t].forEach(k => { if (!n[k].length) throw Error('Completa los espacios vacíos'); });
@@ -80,9 +80,14 @@ function drawRow(row, path, opt, nested) {
   row.forEach((n, i) => {
     if (curHere && opt.cur.i === i) addCur();
     let e;
-    if (n.t === 'c') {
+    if (n.t === 'c' && n.v === 'Ans' && n.a && typeof ansRow === 'function') {
+      // Ans muestra el número que valía al usarlo
+      e = document.createElement('span'); e.className = 'ch ansv';
+      e.appendChild(drawRow(ansRow(n), null, null, true));
+    } else if (n.t === 'c') {
       e = document.createElement('span');
-      const v = dispChar(n.v);
+      let v = dispChar(n.v);
+      if (v === '.' && !opt && !(i > 0 && row[i - 1].t === 'c' && /^[0-9]$/.test(row[i - 1].v))) v = '0.';
       e.className = 'ch' + (OPS.has(v) ? ' op' : '') + (n.v === 'x' ? ' vx' : '') + (n.v === 'i' ? ' vi' : '') + (n.v[0] === '#' && n.v.length > 1 ? ' cst' : '');
       e.textContent = v;
     } else if (n.t === 'frac') {

@@ -281,7 +281,7 @@ function cproApply(txt) {
   for (const k in o) if (!CPRO_KNOWN.includes(k)) T.cproResto[k] = o[k];
   } catch (e) { S = OLD; throw e; }
   CPRO_UNDO = JSON.stringify(OLD);
-  if (ansV !== null) ANS = ansV;
+  if (ansV !== null) { ANS = ansV; S.ansk = vkeep(ansV); S.ansd = false; }
   save();
   cproRefresh();
   const de = o.origen === 'aparato' ? ' de la calculadora física' : '';
@@ -299,7 +299,7 @@ function cproImportText(txt) {
 function cproUndo() {
   if (!CPRO_UNDO) return;
   S = JSON.parse(CPRO_UNDO); CPRO_UNDO = null;
-  try { ANS = M.evaluate(S.ans || '0'); } catch (e) { ANS = 0; }
+  loadAns();
   save(); cproRefresh();
   cproMsg('Volví a tus datos de antes de importar.');
 }

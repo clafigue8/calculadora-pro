@@ -346,7 +346,7 @@ function boot(d) {
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* nada */ }
   S = merge(JSON.parse(JSON.stringify(DEF)), d && Object.keys(d).length ? d : saved);
   if (!Array.isArray(S.hist)) S.hist = [];
-  try { ANS = M.evaluate(S.ans); } catch (e) { ANS = 0; }
+  loadAns();
   window.claude?.hot?.snapshot?.(() => S);
 
   renderInd();

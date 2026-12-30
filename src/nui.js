@@ -90,24 +90,83 @@ function renderKeys() {
 
 // --- editor en pantalla ---
 function setTree(t) { edSet(t); S.tree = ED.root; }
-function renderScrh() {
+// --- Ans con su valor: se guarda el número exacto en la ficha ---
+function vkeep(v) {
+  if (typeof v === 'number') return String(v);
+  if (v && v.isComplex) return '(' + String(v.re) + (v.im < 0 ? ' - ' : ' + ') + String(Math.abs(v.im)) + 'i)';
+  return M.format(v, { precision: 17 });
+}
+const ANSC = new Map();
+function ansVal(n) {
+  if (!ANSC.has(n.a)) { let v = null; try { v = M.evaluate(n.a); } catch (e) { v = null; } ANSC.set(n.a, v); }
+  return ANSC.get(n.a);
+}
+function ansNode() { return { t: 'c', v: 'Ans', a: vkeep(ANS), d: !!S.ansd }; }
+function loadAns() { try { ANS = M.evaluate(S.ansk || S.ans || '0'); } catch (e) { ANS = 0; } }
+function ansRow(n) {
+  const v = ansVal(n);
+  if (v === null || v === undefined) return [NC('Ans')];
+  const row = valueRow(v, S.exact && !n.d);
+  const lin = copyText(row);
+  const compound = /^[−-]/.test(lin) || /[+−∠]/.test(lin.slice(1));
+  return compound ? [NC('('), ...row, NC(')')] : row;
+}
+// fichas Ans sin valor (de versiones anteriores): toman el resultado de la cuenta anterior
+function bindRow(row, k, d) {
+  (row || []).forEach(n => {
+    if (n.t === 'c') { if (n.v === 'Ans' && !n.a && k) { n.a = k; n.d = d; } }
+    else SLOTS[n.t].forEach(s => bindRow(n[s], k, d));
+  });
+}
+function bindAll() {
+  let k = null, d = false;
+  for (let i = S.hist.length - 1; i >= 0; i--) {
+    const h = S.hist[i];
+    if (!h.tree) h.tree = rowFromText(h.e || '');
+    bindRow(h.tree, k, d);
+    if (h.v !== null && h.v !== undefined) { k = h.k || h.v; d = h.ex === undefined ? /\./.test(h.r || '') : !h.ex; }
+  }
+}
+// con decimales escritos, el resultado sale en decimal; con fracciones, en fracción
+function hasDec(row) {
+  return (row || []).some(n => n.t === 'c' ? n.v === '.' || (n.v === 'Ans' && n.a && n.d) : SLOTS[n.t].some(s => hasDec(n[s])));
+}
+const effEx = t => S.exact && !hasDec(t);
+let SCRSIG = '';
+function entryRows(h) { return h.rows ? h.rows : [[NC(h.r || '')]]; }
+function renderScrh(force) {
   const B = $('#scrh');
   if (!B) return;
+  bindAll();
+  const sig = S.hist.length + '|' + (S.hist[0] ? JSON.stringify(S.hist[0]).length + ':' + S.hist[0].ex : '') + '|' + S.exact + S.cpx + S.fmt;
+  if (!force && sig === SCRSIG) return;
+  SCRSIG = sig;
   B.innerHTML = '';
-  const list = S.hist.slice(fresh ? 1 : 0, (fresh ? 1 : 0) + 2).reverse();
-  list.forEach(h => {
-    const d = document.createElement('div'); d.className = 'shl';
-    d.appendChild(staticRow(h.tree || rowFromText(h.e || ''), 'she'));
-    const r = document.createElement('span'); r.className = 'shr'; r.textContent = h.r || '';
-    d.appendChild(r); B.appendChild(d);
+  S.hist.slice().reverse().forEach((h, j) => {
+    const d = document.createElement('div'); d.className = 'shl'; d.__line = histLine(h);
+    d.dataset.i = S.hist.length - 1 - j;
+    d.appendChild(staticRow(h.tree, 'she'));
+    const r = document.createElement('div'); r.className = 'shr';
+    const rows = entryRows(h);
+    rows.forEach((row, k) => {
+      const w = document.createElement('div'); w.className = 'shv';
+      const word = !h.rows && resWord(h.r);
+      if (k === 0 && !word && !(row[0] && row[0].t === 'c' && /^[x=]/.test(row[0].v))) { const q = document.createElement('span'); q.className = 'ch'; q.textContent = '='; w.appendChild(q); }
+      w.appendChild(staticRow(row));
+      r.appendChild(w);
+    });
+    d.appendChild(r);
+    B.appendChild(d);
   });
+  B.classList.toggle('empty', !S.hist.length);
+  B.scrollTop = B.scrollHeight;
 }
 function drawEditor() {
   renderScrh();
   const box = $('#ein');
   box.innerHTML = '';
   const r = drawRow(ED.root, [], { cur: ED.cur }, false);
-  if (!ED.root.length) { const p = document.createElement('span'); p.className = 'zero'; p.textContent = '0'; r.appendChild(p); }
+  if (!ED.root.length && !S.hist.length) { const p = document.createElement('span'); p.className = 'zero'; p.textContent = '0'; r.appendChild(p); }
   box.appendChild(r);
   const c = box.querySelector('.cu');
   if (c) { const bx = box.getBoundingClientRect(), cx = c.getBoundingClientRect(); if (cx.right > bx.right - 8 || cx.left < bx.left + 8) box.scrollLeft += cx.left - bx.left - bx.width / 2; }
@@ -117,7 +176,7 @@ function startFresh(op) {
   if (!fresh) return;
   fresh = false;
   $('#res').classList.remove('done');
-  setTree(op ? [NC('Ans')] : []);
+  setTree(op ? [ansNode()] : []);
 }
 const CONT = /^(I:[+−×÷!%]|T:(pow|pow2|pow3|powm1|e10)|I: mod )$/;
 function act(a) {
@@ -125,7 +184,7 @@ function act(a) {
   if (a.startsWith('I:') || a.startsWith('T:')) startFresh(CONT.test(a));
   if (a.startsWith('I:')) {
     const t = a.slice(2);
-    edInsert(t === 'Ans' || t === ' mod ' || t.length === 1 || t[0] === '#' || /^[a-zA-Z][^()]*\($/.test(t) ? [NC(t === ' mod ' ? 'mod' : t)] : [...t].map(NC));
+    if (t === 'Ans') edInsert([ansNode()]); else edInsert(t === ' mod ' || t.length === 1 || t[0] === '#' || /^[a-zA-Z][^()]*\($/.test(t) ? [NC(t === ' mod ' ? 'mod' : t)] : [...t].map(NC));
   } else if (a.startsWith('T:')) edTemplate(a.slice(2));
   else if (a === 'left') edLeft();
   else if (a === 'right') edRight();
@@ -146,7 +205,11 @@ function act(a) {
   else if (a === 'del') { if (fresh) { fresh = false; $('#res').classList.remove('done'); } edDelete(); }
   else if (a === 'ac') { fresh = false; LAST = null; setTree([]); showRes(null); }
   else if (a === 'eq') return equals();
-  else if (a === 'sd') { S.exact = !S.exact; save(); renderInd(); if (fresh && LAST) showRes(LAST); else preview(); return; }
+  else if (a === 'sd') {
+    const h = S.hist[0];
+    if (fresh && h && h.rows && h.alt) { [h.rows, h.alt] = [h.alt, h.rows]; h.ex = !h.ex; S.ansd = !h.ex; save(); renderScrh(true); return; }
+    S.exact = !S.exact; save(); renderInd(); drawEditor(); preview(); return;
+  }
   else if (a === 'const') return openConst();
   else if (a === 'mr') { startFresh(false); edInsert([NC('#M')]); }
   else if (a === 'mc' || a === 'mp' || a === 'mm') return memOp(a);
@@ -198,14 +261,16 @@ function preview() {
   try {
     const v = M.evaluate(prep(serRow(t)), scope());
     if (v === undefined || typeof v === 'function') return showRes(null);
-    showRes({ mk: ex => [[NC('='), ...valueRow(v, ex)]] }, 'pv');
+    const ex0 = effEx(t);
+    showRes({ mk: () => [[NC('='), ...valueRow(v, ex0)]] }, 'pv');
   } catch (e) { showRes(null); }
 }
 function equals() {
   const t = ED.root;
-  if (!t.length) return;
+  if (!t.length) return; // tras =, volver a tocar = no recalcula nada
   try {
     let L, v = null;
+    const ex = effEx(t);
     if (needsSolve(t)) {
       const r = solveOrExpand(t);
       L = { mk: r.mk, steps: r.steps, text: r.text };
@@ -214,17 +279,24 @@ function equals() {
       v = M.evaluate(prep(serRow(t)), scope());
       if (v === undefined || typeof v === 'function') throw Error('Expresión incompleta');
       const steps = hasCalc(t) ? [{ t: 'Expresión:', r: t }, { t: calcNote(t) }] : null;
-      L = { mk: ex => [valueRow(v, ex)], steps, text: fval(v) };
+      L = { mk: e => [valueRow(v, e)], steps, text: fval(v) };
     }
-    if (v !== null && v !== undefined) { ANS = v; S.ans = vstr(v); }
+    const rows = L.mk(ex), alt = L.mk(!ex);
+    const h = { tree: JSON.parse(JSON.stringify(t)), r: L.text, v: null, rows, ex };
+    if (JSON.stringify(alt) !== JSON.stringify(rows)) h.alt = alt;
+    if (v !== null && v !== undefined) { ANS = v; S.ans = vstr(v); S.ansk = vkeep(v); S.ansd = !ex; h.v = S.ans; h.k = S.ansk; }
     LAST = L;
-    showRes(L, 'done');
-    const note = S.ang === 'deg' && hasCalc(t) && hasTrig(t) ? 'Integrales, derivadas, sumas y límites se calculan en radianes.' : '';
-    $('#rnote').textContent = note;
-    S.hist.unshift({ tree: JSON.parse(JSON.stringify(t)), r: L.text, v: v !== null && v !== undefined ? S.ans : null });
+    S.hist.unshift(h);
     S.hist = S.hist.slice(0, 60);
-    renderHist();
+    const note = S.ang === 'deg' && hasCalc(t) && hasTrig(t) ? 'Integrales, derivadas, sumas y límites se calculan en radianes.' : '';
+    HI = -1;
+    setTree([]);
     fresh = true; save();
+    showRes(null);
+    $('#rnote').textContent = note;
+    $('#psteps').hidden = !(L.steps && L.steps.length > 1);
+    drawEditor();
+    renderHist();
   } catch (e) {
     showRes(trErr(e), 'err');
   }
@@ -286,7 +358,8 @@ function copyText(row) {
     let t;
     if (n.t === 'c') {
       const v = n.v;
-      if (v === '#M') t = 'M';
+      if (v === 'Ans' && n.a) { t = copyText(ansRow(n)); if (/\//.test(t) && !CP_WRAPPED(t)) t = '(' + t + ')'; }
+      else if (v === '#M') t = 'M';
       else if (v[0] === '#' && v.length > 1) t = (CONSTMAP[v.slice(1)] || [0, '?'])[1];
       else t = v === ' mod ' ? ' mod ' : v;
       if (['×', '÷', '+', '−', '=', '∠', '<', '>', '≤', '≥'].includes(v)) t = ' ' + v + ' ';
@@ -307,7 +380,7 @@ function copyText(row) {
     else t = '';
     o += t;
   });
-  o = o.replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')');
+  o = o.replace(/(^|[^0-9])\./g, '$10.').replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')');
   return o;
 }
 // cierra los paréntesis que quedaron abiertos, como al calcular
@@ -315,9 +388,9 @@ function closeParens(t) { let d = 0; for (const ch of t) { if (ch === '(') d++; 
 const resWord = r => /^x/.test(r || '') || /^=/.test(r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(r || '');
 function histLine(h) {
   const e = closeParens(copyText(h.tree || rowFromText(h.e || '')));
-  const r = h.r || '';
+  const r = h.rows ? h.rows.map(copyText).join('; ') : h.r || '';
   if (!r || r === e) return e;
-  return e + (resWord(r) ? '  →  ' : ' = ') + r;
+  return e + (resWord(r) || /^[x=]/.test(r) ? '  →  ' : ' = ') + r;
 }
 // la operación que está en pantalla, con su resultado si se puede calcular
 function currentLine() {
@@ -330,12 +403,12 @@ function currentLine() {
     const v = M.evaluate(prep(serRow(t)), scope());
     if (v === undefined || typeof v === 'function') return e;
     let r = fval(v);
-    try { r = copyText(valueRow(v, S.exact)) || r; } catch (err) { /* usa el decimal */ }
+    try { r = copyText(valueRow(v, effEx(t))) || r; } catch (err) { /* usa el decimal */ }
     return r === e ? e : e + ' = ' + r;
   } catch (err) { return e; }
 }
-function copyPlain(txt, ok) {
-  const msg = t => { const m = $('#hmsg'); if (m) { m.textContent = t; m.hidden = false; clearTimeout(copyPlain.tm); copyPlain.tm = setTimeout(() => { m.hidden = true; }, 2500); } };
+function copyPlain(txt, ok, where) {
+  const msg = t => { const m = $(where || (document.body.classList.contains('hopen') ? '#hmsg' : '#smsg')); if (m) { m.textContent = t; m.hidden = false; clearTimeout(copyPlain.tm); copyPlain.tm = setTimeout(() => { m.hidden = true; }, 2500); } };
   const old = () => {
     const ta = document.createElement('textarea');
     ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
@@ -358,6 +431,7 @@ function renderHist() {
   const cur = currentLine();
   const all = $('#hcopy'); if (all) all.disabled = !S.hist.length && !cur;
   L.innerHTML = '';
+  renderScrh(true);
   if (!S.hist.length && !cur) { L.innerHTML = '<li class="empty">Aquí aparecen tus cálculos. Toca la operación para editarla o el resultado para usarlo.</li>'; return; }
   const mkCopy = (txt, lab) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'hcp'; c.dataset.cp = txt; c.textContent = 'Copiar'; c.setAttribute('aria-label', 'Copiar ' + lab); return c; };
   const mkLine = txt => { const d = document.createElement('div'); d.className = 'hpl'; d.textContent = txt; return d; };
@@ -389,7 +463,7 @@ function toggle(k) {
   if (k === 'fmt') S.fmt = { auto: 'sci', sci: 'eng', eng: 'fix', fix: 'auto' }[S.fmt];
   if (k === 'cpx') S.cpx = { rect: 'j', j: 'polar', polar: 'rect' }[S.cpx] || 'rect';
   save(); renderInd(); drawEditor();
-  if (fresh && LAST) showRes(LAST, 'done'); else preview();
+  if (!fresh) preview();
   if (S.mode === 'pro' && k !== 'fmt') renderPro();
 }
 // --- constantes ---
@@ -510,8 +584,30 @@ function bootNormal() {
     else if (/^[1-7]$/.test(e.key) && !(e.target && /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))) { pickApp(APPS[+e.key - 1][0]); e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   if (!Array.isArray(S.tree)) S.tree = S.expr ? rowFromText(S.expr) : [];
+  bindRow(S.tree, S.ansk || S.ans, !!S.ansd);
   edSet(S.tree);
   renderKeys(); renderHist();
+  // pantalla en lista: tocar una cuenta la marca para copiarla
+  const SH = $('#scrh');
+  SH.addEventListener('click', e => {
+    const cp = e.target.closest('.shcp');
+    if (cp) { const d = cp.closest('.shl'); copyPlain(d.__line, 'Copié: ' + d.__line); return; }
+    const d = e.target.closest('.shl');
+    if (!d) return;
+    const on = !d.classList.contains('sel');
+    SH.querySelectorAll('.shl.sel').forEach(x => { x.classList.remove('sel'); x.querySelector('.shcp')?.remove(); });
+    if (on) { d.classList.add('sel'); const b = document.createElement('button'); b.type = 'button'; b.className = 'shcp'; b.textContent = 'Copiar'; b.setAttribute('aria-label', 'Copiar ' + d.__line); d.appendChild(b); }
+  });
+  // al copiar con la selección del sistema, pega texto limpio, una cuenta por línea
+  document.addEventListener('copy', e => {
+    const sel = window.getSelection && window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+    const els = [...SH.querySelectorAll('.shl')].filter(el => sel.containsNode(el, true));
+    if (!els.length || !e.clipboardData) return;
+    e.clipboardData.setData('text/plain', els.map(el => el.__line).join('\n'));
+    e.preventDefault();
+  });
+  $('#scopy').addEventListener('click', () => { const ls = allLines(); if (!ls.length) return copyPlain('', '', '#smsg'); copyPlain(ls.join('\n'), 'Copié ' + ls.length + (ls.length === 1 ? ' línea.' : ' líneas.'), '#smsg'); });
   drawEditor(); preview();
   const keys = $('#keys');
   keys.addEventListener('mousedown', e => { if (e.target.closest('.k')) e.preventDefault(); });

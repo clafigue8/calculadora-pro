@@ -286,16 +286,27 @@ header.top{padding:4px 2px 8px}
 .solar i{width:13px;height:8px;background:linear-gradient(#4a3a30,#2a1f19);border-radius:1px}
 .bezel{background:#090b0f;border-radius:14px;padding:7px;box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.06)}
 .disp{background:var(--lcd);color:var(--lcd-t);border-radius:6px;padding:0 10px 6px;min-height:150px;box-shadow:inset 0 0 12px rgba(0,0,0,.12)}
+#normal .disp{height:300px;overflow:hidden}
 .ind{margin:0 -10px 4px;padding:3px 8px;background:#24364f;color:#dce8f5;border-radius:6px 6px 0 0;font:600 11px/1.4 Inter,sans-serif;min-height:20px;align-items:center}
 #indS{display:flex;gap:8px}
 #indS b{padding:0 5px;border-radius:3px}
 #indS .i2{background:#ffb84d;color:#241500}#indS .ih{background:#6fc3ff;color:#06233a}
 #indM{color:#ffd28a}
-#scrh{display:flex;flex-direction:column;gap:1px;font-size:14px;color:var(--lcd-m)}
-.shl{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px dotted #c3ccd6;padding:1px 0;min-height:24px;overflow:hidden}
-.shl .she{font-size:14px;overflow:hidden}
-.shr{font-weight:600;color:var(--lcd-t);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
-#ein{color:var(--lcd-t);min-height:54px;font-size:24px}
+#scrh{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:0;font-size:17px;color:var(--lcd-t);scrollbar-width:thin;-webkit-user-select:text;user-select:text}
+#scrh>.shl:first-child{margin-top:auto}
+.shl{position:relative;display:block;border-bottom:1px dotted #c3ccd6;padding:4px 2px 5px;cursor:pointer;border-radius:4px}
+.shl .she{display:inline-flex;font-size:17px;color:var(--lcd-t);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.shr{display:flex;flex-direction:column;align-items:flex-start;font-weight:600;color:var(--lcd-t);font-size:18px}
+.shv{display:flex;align-items:center;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.shl.sel{background:rgba(36,54,79,.1)}
+.shcp{position:absolute;right:4px;top:4px;min-height:32px;padding:0 12px;border:0;border-radius:999px;background:#24364f;color:#fff;font:600 13px Inter,sans-serif}
+.ansv>.mr{display:inline-flex;align-items:center}
+.indr{display:flex;align-items:center;gap:8px}
+#scopy{border:1px solid rgba(220,232,245,.45);background:none;color:#dce8f5;border-radius:999px;font:600 11px Inter,sans-serif;padding:2px 10px;min-height:22px}
+.smsg{margin:2px 0 0;font:600 12px Inter,sans-serif;color:#24364f;text-align:center}
+#ein{color:var(--lcd-t);min-height:48px;font-size:24px;justify-content:flex-start}
+#ein>.mr{margin-left:0}
+#res{align-items:flex-start}
 #ein .zero{color:#9aa5b1}
 #res{color:var(--lcd-m)}
 #res.done{color:var(--lcd-t)}
@@ -372,7 +383,7 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
   body[data-mode=normal] .app{padding:4px 6px 0}
   #normal.device{height:calc(100dvh - 8px - env(safe-area-inset-bottom));min-height:560px;max-height:980px;display:flex;flex-direction:column;flex:none}
   #normal .bezel{flex:none}
-  #normal .disp{min-height:clamp(118px,24dvh,240px);max-height:40dvh;overflow:auto}
+  #normal .disp{height:clamp(170px,30dvh,300px);min-height:0;max-height:none;overflow:hidden}
   #normal .soft{margin:8px 2px 5px;flex:none}
   #normal .soft button{min-height:clamp(26px,3.6dvh,34px)}
   #normal #keys{flex:1;min-height:0;display:flex;flex-direction:column;gap:clamp(4px,.8dvh,8px);padding:2px 0 0}
@@ -429,8 +440,9 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
   <div class="dtop"><span class="dname">Calculadora <b>pro</b></span><span class="solar" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
   <div class="bezel">
     <div class="disp">
-      <div class="ind"><span id="indS"></span><span id="indM"></span></div>
-      <div id="scrh" aria-hidden="true"></div>
+      <div class="ind"><span id="indS"></span><span class="indr"><span id="indM"></span><button type="button" id="scopy" aria-label="Copiar todas las cuentas">Copiar todo</button></span></div>
+      <div id="scrh" role="log" aria-label="Cuentas hechas; toca una para copiarla"></div>
+      <p id="smsg" class="smsg" role="status" hidden></p>
       <div id="ein" class="nat ein" role="textbox" aria-label="Expresión; toca para mover el cursor" tabindex="0"></div>
       <div id="res" aria-live="polite"></div>
       <div class="rfoot"><span id="rnote"></span><button type="button" id="psteps" hidden>Ver pasos</button></div>
