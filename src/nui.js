@@ -305,13 +305,16 @@ function copyText(row) {
     else t = '';
     o += t;
   }
-  return o.replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')');
+  o = o.replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')');
+  return o;
 }
+// cierra los paréntesis que quedaron abiertos, como al calcular
+function closeParens(t) { let d = 0; for (const ch of t) { if (ch === '(') d++; else if (ch === ')' && d > 0) d--; } return t + ')'.repeat(d); }
 const resWord = r => /^x/.test(r || '') || /^=/.test(r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(r || '');
 function histLine(h) {
-  const e = copyText(h.tree || rowFromText(h.e || ''));
+  const e = closeParens(copyText(h.tree || rowFromText(h.e || '')));
   const r = h.r || '';
-  if (!r) return e;
+  if (!r || r === e) return e;
   return e + (resWord(r) ? '  →  ' : ' = ') + r;
 }
 // la operación que está en pantalla, con su resultado si se puede calcular
@@ -319,14 +322,14 @@ function currentLine() {
   if (fresh) return '';
   const t = ED.root;
   if (!t || !t.length) return '';
-  const e = copyText(t);
+  const e = closeParens(copyText(t));
   if (needsSolve(t)) return e;
   try {
     const v = M.evaluate(prep(serRow(t)), scope());
     if (v === undefined || typeof v === 'function') return e;
     let r = fval(v);
     try { r = copyText(valueRow(v, S.exact)) || r; } catch (err) { /* usa el decimal */ }
-    return e + ' = ' + r;
+    return r === e ? e : e + ' = ' + r;
   } catch (err) { return e; }
 }
 function copyPlain(txt, ok) {
