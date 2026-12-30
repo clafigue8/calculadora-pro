@@ -276,18 +276,106 @@ function renderInd() {
   try { m = M.evaluate(S.mem); } catch (e) { /* memoria vacía */ }
   const iM = $('#indM'); if (iM) iM.textContent = (typeof m === 'number' ? m !== 0 : true) ? 'M = ' + fval(m) : '';
 }
+// --- texto plano para copiar (se lee bien en WhatsApp o Notas) ---
+const CP_WRAPPED = s => { if (s[0] !== '(' || !s.endsWith(')')) return false; let d = 0; for (let k = 0; k < s.length; k++) { if (s[k] === '(') d++; else if (s[k] === ')') { d--; if (d === 0 && k < s.length - 1) return false; } } return true; };
+const CP_SIMPLE = s => /^−?[0-9.,]+$|^[A-Za-zπℯ]+$/.test(s) || CP_WRAPPED(s);
+function copyText(row) {
+  let o = '';
+  for (const n of row || []) {
+    let t;
+    if (n.t === 'c') {
+      const v = n.v;
+      if (v === '#M') t = 'M';
+      else if (v[0] === '#' && v.length > 1) t = (CONSTMAP[v.slice(1)] || [0, '?'])[1];
+      else t = v === ' mod ' ? ' mod ' : v;
+      if (['×', '÷', '+', '−', '=', '∠', '<', '>', '≤', '≥'].includes(v)) t = ' ' + v + ' ';
+    } else if (n.t === 'frac') {
+      const a = copyText(n.n), b = copyText(n.d);
+      t = (CP_SIMPLE(a) ? a : '(' + a + ')') + '/' + (CP_SIMPLE(b) ? b : '(' + b + ')');
+      if (row.length > 1) t = '(' + t + ')';
+    } else if (n.t === 'pow') { const e = copyText(n.e); t = '^' + (CP_SIMPLE(e) ? e : '(' + e + ')'); }
+    else if (n.t === 'sqrt') t = '√(' + copyText(n.a) + ')';
+    else if (n.t === 'root') t = copyText(n.n) + '√(' + copyText(n.a) + ')';
+    else if (n.t === 'abs') t = '|' + copyText(n.a) + '|';
+    else if (n.t === 'int') t = '∫ de ' + copyText(n.lo) + ' a ' + copyText(n.hi) + ' de (' + copyText(n.f) + ') dx';
+    else if (n.t === 'sum' || n.t === 'prod') t = (n.t === 'sum' ? 'Σ' : 'Π') + ' de x=' + copyText(n.lo) + ' a ' + copyText(n.hi) + ' de (' + copyText(n.f) + ')';
+    else if (n.t === 'der') t = 'd/dx (' + copyText(n.f) + ')';
+    else if (n.t === 'dera') t = 'd/dx (' + copyText(n.f) + ') en x=' + copyText(n.at);
+    else if (n.t === 'lim') t = 'lím x→' + copyText(n.to) + ' de (' + copyText(n.f) + ')';
+    else t = '';
+    o += t;
+  }
+  return o.replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')');
+}
+const resWord = r => /^x/.test(r || '') || /^=/.test(r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(r || '');
+function histLine(h) {
+  const e = copyText(h.tree || rowFromText(h.e || ''));
+  const r = h.r || '';
+  if (!r) return e;
+  return e + (resWord(r) ? '  →  ' : ' = ') + r;
+}
+// la operación que está en pantalla, con su resultado si se puede calcular
+function currentLine() {
+  if (fresh) return '';
+  const t = ED.root;
+  if (!t || !t.length) return '';
+  const e = copyText(t);
+  if (needsSolve(t)) return e;
+  try {
+    const v = M.evaluate(prep(serRow(t)), scope());
+    if (v === undefined || typeof v === 'function') return e;
+    let r = fval(v);
+    try { r = copyText(valueRow(v, S.exact)) || r; } catch (err) { /* usa el decimal */ }
+    return e + ' = ' + r;
+  } catch (err) { return e; }
+}
+function copyPlain(txt, ok) {
+  const msg = t => { const m = $('#hmsg'); if (m) { m.textContent = t; m.hidden = false; clearTimeout(copyPlain.tm); copyPlain.tm = setTimeout(() => { m.hidden = true; }, 2500); } };
+  const old = () => {
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length);
+    let done = false; try { done = document.execCommand('copy'); } catch (e) { /* sin permiso */ }
+    ta.remove();
+    msg(done ? ok : 'No pude copiar aquí. Mantén presionado el texto para copiarlo.');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => msg(ok)).catch(old);
+  else old();
+}
+function allLines() {
+  const lines = S.hist.slice().reverse().map(histLine);
+  const c = currentLine();
+  if (c) lines.push(c);
+  return lines;
+}
 function renderHist() {
   const L = $('#hlist');
-  if (!S.hist.length) { L.innerHTML = '<li class="empty">Aquí aparecen tus cálculos. Toca la operación para editarla o el resultado para usarlo.</li>'; return; }
+  const cur = currentLine();
+  const all = $('#hcopy'); if (all) all.disabled = !S.hist.length && !cur;
   L.innerHTML = '';
+  if (!S.hist.length && !cur) { L.innerHTML = '<li class="empty">Aquí aparecen tus cálculos. Toca la operación para editarla o el resultado para usarlo.</li>'; return; }
+  const mkCopy = (txt, lab) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'hcp'; c.dataset.cp = txt; c.textContent = 'Copiar'; c.setAttribute('aria-label', 'Copiar ' + lab); return c; };
+  const mkLine = txt => { const d = document.createElement('div'); d.className = 'hpl'; d.textContent = txt; return d; };
+  if (cur) {
+    const li = document.createElement('li'); li.className = 'hcur';
+    const top = document.createElement('div'); top.className = 'hrow';
+    const tag = document.createElement('span'); tag.className = 'htag'; tag.textContent = 'En pantalla';
+    top.append(tag, mkCopy(cur, 'la operación en pantalla'));
+    li.append(top, mkLine(cur));
+    L.appendChild(li);
+  }
   S.hist.forEach((h, i) => {
     const li = document.createElement('li');
     const a = document.createElement('button'); a.type = 'button'; a.className = 'he'; a.dataset.h = 'e' + i;
     a.appendChild(staticRow(h.tree || rowFromText(h.e || '')));
     const b = document.createElement('button'); b.type = 'button'; b.className = 'hr'; b.dataset.h = 'r' + i;
-    b.textContent = (/^x/.test(h.r || '') || /^=/.test(h.r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(h.r || '') ? '' : '= ') + (h.r || '');
+    b.textContent = (resWord(h.r) ? '' : '= ') + (h.r || '');
     if (!h.v) b.disabled = true;
-    li.append(a, b);
+    const line = histLine(h);
+    const top = document.createElement('div'); top.className = 'hrow';
+    const tag = document.createElement('span'); tag.className = 'htag'; tag.textContent = '#' + (S.hist.length - i);
+    top.append(tag, mkCopy(line, 'el cálculo ' + (S.hist.length - i)));
+    li.append(top, a, b, mkLine(line));
     L.appendChild(li);
   });
 }
@@ -432,6 +520,8 @@ function bootNormal() {
   $('#consts').addEventListener('click', e => { if (e.target.id === 'consts') document.body.classList.remove('copen'); const b = e.target.closest('[data-c]'); if (b) pickConst(b.dataset.c); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') document.body.classList.remove('sopen', 'copen'); });
   $('#hlist').addEventListener('click', e => {
+    const cp = e.target.closest('[data-cp]');
+    if (cp) { copyPlain(cp.dataset.cp, 'Copié: ' + cp.dataset.cp); return; }
     const b = e.target.closest('[data-h]');
     if (!b) return;
     const h = S.hist[+b.dataset.h.slice(1)];

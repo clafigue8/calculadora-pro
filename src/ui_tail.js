@@ -353,7 +353,8 @@ function boot(d) {
   bootNormal();
   bootCpro();
   document.querySelectorAll('[data-tg]').forEach(b => b.addEventListener('click', () => toggle(b.dataset.tg)));
-  $('#tHist').addEventListener('click', () => { const o = document.body.classList.toggle('hopen'); $('#tHist').setAttribute('aria-expanded', o); });
+  $('#tHist').addEventListener('click', () => { const o = document.body.classList.toggle('hopen'); if (o) renderHist(); $('#tHist').setAttribute('aria-expanded', o); });
+  $('#hcopy').addEventListener('click', () => { const l = allLines(); if (l.length) copyPlain(l.join('\n'), 'Copié ' + l.length + (l.length === 1 ? ' línea.' : ' líneas.')); });
   $('#hclose').addEventListener('click', () => { document.body.classList.remove('hopen'); $('#tHist').setAttribute('aria-expanded', 'false'); });
   $('#hist').addEventListener('click', e => { if (e.target.id === 'hist') $('#hclose').click(); });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.p === 'mat.expr') { e.preventDefault(); ACT.mexpr(); } });
