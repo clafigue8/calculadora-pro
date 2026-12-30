@@ -3173,7 +3173,8 @@ const CP_WRAPPED = s => { if (s[0] !== '(' || !s.endsWith(')')) return false; le
 const CP_SIMPLE = s => /^−?[0-9.,]+$|^[A-Za-zπℯ]+$/.test(s) || CP_WRAPPED(s);
 function copyText(row) {
   let o = '';
-  for (const n of row || []) {
+  const LOOSE = n => n && n.t === 'c' && ['+', '−', '=', '(', ',', ')', '<', '>', '≤', '≥'].includes(n.v);
+  (row || []).forEach((n, i) => {
     let t;
     if (n.t === 'c') {
       const v = n.v;
@@ -3184,7 +3185,8 @@ function copyText(row) {
     } else if (n.t === 'frac') {
       const a = copyText(n.n), b = copyText(n.d);
       t = (CP_SIMPLE(a) ? a : '(' + a + ')') + '/' + (CP_SIMPLE(b) ? b : '(' + b + ')');
-      if (row.length > 1) t = '(' + t + ')';
+      const pv = row[i - 1], nx = row[i + 1];
+      if ((pv && !(LOOSE(pv) && pv.v !== ')')) || (nx && !(LOOSE(nx) && nx.v !== '('))) t = '(' + t + ')';
     } else if (n.t === 'pow') { const e = copyText(n.e); t = '^' + (CP_SIMPLE(e) ? e : '(' + e + ')'); }
     else if (n.t === 'sqrt') t = '√(' + copyText(n.a) + ')';
     else if (n.t === 'root') t = copyText(n.n) + '√(' + copyText(n.a) + ')';
@@ -3196,7 +3198,7 @@ function copyText(row) {
     else if (n.t === 'lim') t = 'lím x→' + copyText(n.to) + ' de (' + copyText(n.f) + ')';
     else t = '';
     o += t;
-  }
+  });
   o = o.replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')');
   return o;
 }
