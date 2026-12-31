@@ -3,7 +3,7 @@ from pathlib import Path
 
 SRC = Path(__file__).parent / 'src'
 FILES = ['core.js', 'methods.js', 'circuit.js', 'natural.js', 'calculus.js', 'eqsolve.js',
-         'ui_head.js', 'nui.js', 'ui_tail.js', 'graph.js', 'physics.js', 'cpro.js', 'start.js']
+         'ui_head.js', 'nui.js', 'ui_tail.js', 'graph.js', 'physics.js','lagrange.js', 'cpro.js', 'start.js']
 
 shell = (SRC / 'shell.html').read_text()
 app = '\n'.join((SRC / f).read_text() for f in FILES)

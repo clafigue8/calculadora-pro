@@ -95,10 +95,14 @@ function physSolve(F, key, vals) {
   return out.sort((a, b) => (b > 0) - (a > 0) || Math.abs(a) - Math.abs(b));
 }
 function fisHTML() {
-  const P = S.fis, F = PHYS.find(f => f.id === P.id) || PHYS[0];
+  const P = S.fis;
+  const lagOn = P.id === 'lag';
+  const grpBar = cur => `<div class="seg sub scr">${[...PGROUPS, 'Lagrangiano'].map(g => `<button type="button" data-act="fisg" data-v="${esc(g)}" class="${g === cur ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>`;
+  if (lagOn) return grpBar('Lagrangiano') + lagHTML();
+  const F = PHYS.find(f => f.id === P.id) || PHYS[0];
   if (!P.v[F.id]) P.v[F.id] = physDefaults()[F.id];
   const grp = F.g;
-  let h = `<div class="seg sub scr">${PGROUPS.map(g => `<button type="button" data-act="fisg" data-v="${esc(g)}" class="${g === grp ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>
+  let h = `${grpBar(grp)}
   <div class="row">${field('Fórmula', `<select data-p="fis.id" data-re="1" aria-label="Fórmula">${PHYS.filter(f => f.g === grp).map(f => `<option value="${f.id}"${f.id === F.id ? ' selected' : ''}>${esc(f.n)}</option>`).join('')}</select>`, 'grow')}</div>
   <div class="feq">${esc(F.eq)}</div>
   <p class="hint">Llena los datos que tienes y deja vacío el que buscas. Unidades del SI. Acepta prefijos (500n, 2u, 10m), expresiones (0.8c, 3·10^8) y constantes por su nombre: c, h, hb, qe, me, mp, mn, u, e0, u0, ke, kB, NA, R, G, g, sg, b, Ry, a0, F, Ms, Mt, Rt.</p>
@@ -107,7 +111,7 @@ function fisHTML() {
   <details class="cst"><summary>Constantes físicas (CODATA 2018)</summary><div class="scroll"><table class="num"><thead><tr><th>Nombre</th><th>Símbolo</th><th>Valor</th></tr></thead><tbody>${CONSTS.map(k => `<tr><td>${esc(k[2])} <small>(${k[0]})</small></td><td>${esc(k[1])}</td><td>${esc(fnum(+k[3], 'sci'))} ${esc(k[4])}</td></tr>`).join('')}</tbody></table></div></details>`;
   return h;
 }
-ACT.fisg = b => { const g = b.dataset.v; S.fis.id = PHYS.find(f => f.g === g).id; save(); renderPro(); };
+ACT.fisg = b => { const g = b.dataset.v; S.fis.id = g === 'Lagrangiano' ? 'lag' : PHYS.find(f => f.g === g).id; save(); renderPro(); };
 ACT.fisreset = () => { S.fis.v[S.fis.id] = physDefaults()[S.fis.id]; save(); renderPro(); };
 ACT.fis = () => run(() => {
   const F = PHYS.find(f => f.id === S.fis.id), V = S.fis.v[F.id];

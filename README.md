@@ -12,7 +12,7 @@ Calculadora científica web pensada primero para iPhone, con aspecto de calculad
 - **Métodos numéricos:** formularios para ingresar los datos y ver el resultado y la tabla de iteraciones.
 - **Circuitos:** análisis de mallas y nodos en DC y AC fasorial.
 - **Gráficas:** 2D y 3D.
-- **Física:** constantes físicas y fórmulas que despejan la incógnita.
+- **Física:** constantes físicas, fórmulas que despejan la incógnita y Lagrangiano (L = T − V y ecuaciones de Euler-Lagrange con pasos).
 - **Colores:** 7 temas y color por tipo de tecla, desde MENÚ.
 - **Mis datos (.cpro):** en MENÚ, exportar e importar cálculos, matrices, Ans, memoria y documentos en el mismo formato de la calculadora física, o importar desde el QR que muestra la calculadora física.
 
