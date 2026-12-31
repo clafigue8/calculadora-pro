@@ -216,7 +216,7 @@ function lagHTML() {
   <div class="row">${field('Coordenadas (separadas por coma)', inp('fis.lag.q', 'Coordenadas', '', 'x  o  r, θ'), 'full')}</div>
   <div class="row">${field('Energía cinética T', inp('fis.lag.T', 'Energía cinética T', 'lagin', "(1/2) m x'^2"), 'full')}</div>
   <div class="row">${field('Energía potencial V', inp('fis.lag.V', 'Energía potencial V', 'lagin', '(1/2) k x^2'), 'full')}</div>
-  <div class="mini chips" aria-label="Símbolos para T y V">${chips.map(([v, l]) => `<button type="button" data-act="lagins" data-v="${esc(v)}">${esc(l)}</button>`).join('')}<button type="button" data-act="lagins" data-v="⌫" aria-label="Borrar el último símbolo">⌫</button></div>
+  <div class="mini chips" aria-label="Símbolos para T y V">${chips.map(([v, l]) => `<button type="button" data-act="lagins" data-v="${esc(v)}"${/'$/.test(v) ? ` class="vel" aria-label="${esc(l)}, velocidad"` : ''}>${esc(l)}</button>`).join('')}<button type="button" data-act="lagins" data-v="⌫" aria-label="Borrar el último símbolo">⌫</button></div>
   <div class="gbar"><button type="button" class="go" data-act="lag">Calcular ecuaciones de movimiento</button></div>${out}`;
 }
 function lagRun() {
