@@ -30,12 +30,11 @@ function toLin(row) {
     else if (n.t === 'sqrt') t = 'sqrt(' + toLin(n.a) + ')';
     else if (n.t === 'root') t = '(' + toLin(n.a) + ')^(1/(' + toLin(n.n) + '))';
     else if (n.t === 'abs') t = 'abs(' + toLin(n.a) + ')';
-    else if (n.t === 'int') t = 'integral(' + toLin(n.f) + ',' + toLin(n.lo) + ',' + toLin(n.hi) + ')';
-    else if (n.t === 'sum') t = 'sum(' + toLin(n.f) + ',' + toLin(n.lo) + ',' + toLin(n.hi) + ')';
-    else if (n.t === 'prod') t = 'prod(' + toLin(n.f) + ',' + toLin(n.lo) + ',' + toLin(n.hi) + ')';
-    else if (n.t === 'der') t = 'der(' + toLin(n.f) + ')';
-    else if (n.t === 'dera') t = 'der(' + toLin(n.f) + ',' + toLin(n.at) + ')';
-    else if (n.t === 'lim') t = 'lim(' + toLin(n.f) + ',' + toLin(n.to) + ')';
+    else if (n.t === 'int' || n.t === 'sum' || n.t === 'prod') t = (n.t === 'int' ? 'integral' : n.t) + '(' + toLin(n.f) + ',' + toLin(n.lo) + ',' + toLin(n.hi) + (vOr(n) !== 'x' ? ',' + vOr(n) : '') + ')';
+    // con x se escribe como antes; con otra letra, derv(f,y) y derv(f,y,punto)
+    else if (n.t === 'der') t = vOr(n) === 'x' ? 'der(' + toLin(n.f) + ')' : 'derv(' + toLin(n.f) + ',' + vOr(n) + ')';
+    else if (n.t === 'dera') t = vOr(n) === 'x' ? 'der(' + toLin(n.f) + ',' + toLin(n.at) + ')' : 'derv(' + toLin(n.f) + ',' + vOr(n) + ',' + toLin(n.at) + ')';
+    else if (n.t === 'lim') t = 'lim(' + toLin(n.f) + ',' + toLin(n.to) + (vOr(n) !== 'x' ? ',' + vOr(n) : '') + ')';
     else t = '';
     o = linJoin(o, t);
   }
@@ -63,14 +62,17 @@ function linToRow(s) {
     if ((m = rest.match(/^[a-zA-Z_]\w*/))) {
       const w = m[0];
       i += w.length;
-      if (s[i] === '(' && ['integral', 'sum', 'prod', 'der', 'lim'].includes(w)) {
+      if (s[i] === '(' && ['integral', 'sum', 'prod', 'der', 'derv', 'lim'].includes(w)) {
         let d = 0, j = i;
         const cuts = [];
         for (; j < s.length; j++) { if (s[j] === '(') d++; else if (s[j] === ')') { d--; if (d === 0) break; } else if (s[j] === ',' && d === 1) cuts.push(j); }
         const parts = [i, ...cuts].map((c, k) => s.slice(c + 1, k < cuts.length ? cuts[k] : j)).map(linToRow);
-        const nd = w === 'integral' || w === 'sum' || w === 'prod' ? (parts.length === 3 ? { t: w === 'integral' ? 'int' : w, f: parts[0], lo: parts[1], hi: parts[2] } : null)
-          : w === 'der' ? (parts.length === 1 ? { t: 'der', f: parts[0] } : parts.length === 2 ? { t: 'dera', f: parts[0], at: parts[1] } : null)
-          : (parts.length === 2 ? { t: 'lim', f: parts[0], to: parts[1] } : null);
+        const vr = p => p && p.length === 1 && p[0].t === 'c' && VARS.includes(p[0].v) ? [p[0]] : null;
+        const W = p => vr(p) || XW();
+        const nd = w === 'integral' || w === 'sum' || w === 'prod' ? (parts.length === 3 || (parts.length === 4 && vr(parts[3])) ? { t: w === 'integral' ? 'int' : w, w: W(parts[3]), f: parts[0], lo: parts[1], hi: parts[2] } : null)
+          : w === 'der' ? (parts.length === 1 ? { t: 'der', w: XW(), f: parts[0] } : parts.length === 2 ? { t: 'dera', w: XW(), f: parts[0], at: parts[1] } : null)
+          : w === 'derv' ? (parts.length === 2 && vr(parts[1]) ? { t: 'der', w: W(parts[1]), f: parts[0] } : parts.length === 3 && vr(parts[1]) ? { t: 'dera', w: W(parts[1]), f: parts[0], at: parts[2] } : null)
+          : (parts.length === 2 || (parts.length === 3 && vr(parts[2])) ? { t: 'lim', w: W(parts[2]), f: parts[0], to: parts[1] } : null);
         if (nd && j < s.length) { out.push(nd); i = j + 1; continue; }
       }
       if (s[i] === '(' && !['i', 'j', 'e', 'pi', 'M', 'Ans', 'x'].includes(w)) { out.push(NC(LIN_NAMES[w] || w + '(')); i++; continue; }

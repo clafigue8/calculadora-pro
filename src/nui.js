@@ -7,8 +7,8 @@ const FRI = '<span class="ki"><i></i><i></i></span>';
 const FK = [
   { l: FRI, a: 'T:frac', al: 'Fracción', l2: 'mod', a2: 'I: mod ' }, { l: '√▫', a: 'T:sqrt', al: 'Raíz cuadrada', l2: '∛▫', a2: 'T:cbrt' }, { l: 'x²', a: 'T:pow2', l2: 'x³', a2: 'T:pow3' }, { l: 'x<sup>▫</sup>', a: 'T:pow', al: 'Potencia', l2: '<sup>▫</sup>√▫', a2: 'T:root' }, { l: 'x⁻¹', a: 'T:powm1', l2: '|▫|', a2: 'T:abs' },
   { t: 'sin' }, { t: 'cos' }, { t: 'tan' }, { l: 'ln', a: 'I:ln(', l2: 'eˣ', a2: 'T:exp' }, { l: 'log', a: 'I:log(', l2: '10ˣ', a2: 'T:ten' },
-  { l: '∫<sub>a</sub><sup>b</sup>', a: 'T:int', al: 'Integral definida', l2: '<sup>d</sup>⁄<sub>dx</sub>|ₐ', a2: 'T:dera' }, { l: '<sup>d</sup>⁄<sub>dx</sub>', a: 'T:der', al: 'Derivada', l2: 'lím', a2: 'T:lim' }, { l: 'Σ', a: 'T:sum', al: 'Sumatoria', l2: 'Π', a2: 'T:prod' }, { l: '(', a: 'I:(' }, { l: ')', a: 'I:)', l2: ',', a2: 'I:,' },
-  { l: 'x', a: 'I:x', c: 'var', al: 'Variable x', l2: '∞', a2: 'I:∞' }, { l: '=', a: 'I:=', c: 'var', al: 'Signo igual de ecuación', l2: '%', a2: 'I:%' }, { l: 'π', a: 'I:π', l2: 'conj', a2: 'I:conj(' }, { l: '<span class="big">ℯ</span>', a: 'I:ℯ', al: 'Número e', l2: 'arg', a2: 'I:arg(' }, { l: 'n!', a: 'I:!', l2: 'nCr', a2: 'I:nCr(' },
+  { l: '∫<sub>a</sub><sup>b</sup>', a: 'T:int', al: 'Integral definida', l2: '<sup>d</sup>⁄<sub>dx</sub>|ₐ', a2: 'T:dera' }, { l: '<sup>d</sup>⁄<sub>dx</sub>', a: 'T:der', al: 'Derivada', l2: 'lím', a2: 'T:lim' }, { l: 'Σ', a: 'T:sum', al: 'Sumatoria', l2: 'Π', a2: 'T:prod' }, { l: '(', a: 'I:(', l2: '∞', a2: 'I:∞' }, { l: ')', a: 'I:)', l2: ',', a2: 'I:,' },
+  { l: 'x', a: 'I:x', c: 'var', al: 'Variable x', l2: 'y z t', a2: 'vars' }, { l: '=', a: 'I:=', c: 'var', al: 'Signo igual de ecuación', l2: '%', a2: 'I:%' }, { l: 'π', a: 'I:π', l2: 'conj', a2: 'I:conj(' }, { l: '<span class="big">ℯ</span>', a: 'I:ℯ', al: 'Número e', l2: 'arg', a2: 'I:arg(' }, { l: 'n!', a: 'I:!', l2: 'nCr', a2: 'I:nCr(' },
   { l: 'i', a: 'I:i', c: 'var', al: 'Unidad imaginaria', l2: 'Re', a2: 'I:Re(' }, { l: '<span class="big">∠</span>', a: 'I:∠', al: 'Ángulo (forma polar)', l2: 'Im', a2: 'I:Im(' }, { l: 'nPr', a: 'I:nPr(', l2: 'mcd', a2: 'I:gcd(' }, { l: 'MR', a: 'mr', c: 'mod', al: 'Recuperar memoria', l2: 'MC', a2: 'mc' }, { l: 'M+', a: 'mp', c: 'mod', al: 'Sumar a memoria', l2: 'M−', a2: 'mm' }
 ];
 const NK = [
@@ -151,7 +151,7 @@ function renderScrh(force) {
     rows.forEach((row, k) => {
       const w = document.createElement('div'); w.className = 'shv';
       const word = !h.rows && resWord(h.r);
-      if (k === 0 && !word && !(row[0] && row[0].t === 'c' && /^[x=]/.test(row[0].v))) { const q = document.createElement('span'); q.className = 'ch'; q.textContent = '='; w.appendChild(q); }
+      if (k === 0 && !word && !(row[0] && row[0].t === 'c' && /^[xyzt=]/.test(row[0].v))) { const q = document.createElement('span'); q.className = 'ch'; q.textContent = '='; w.appendChild(q); }
       w.appendChild(staticRow(row));
       r.appendChild(w);
     });
@@ -162,6 +162,7 @@ function renderScrh(force) {
   B.scrollTop = B.scrollHeight;
 }
 function drawEditor() {
+  autoVars(normRow(ED.root));
   renderScrh();
   const box = $('#ein');
   box.innerHTML = '';
@@ -211,6 +212,7 @@ function act(a) {
     S.exact = !S.exact; save(); renderInd(); drawEditor(); preview(); return;
   }
   else if (a === 'const') return openConst();
+  else if (a === 'vars') return openVars();
   else if (a === 'mr') { startFresh(false); edInsert([NC('#M')]); }
   else if (a === 'mc' || a === 'mp' || a === 'mm') return memOp(a);
   edited();
@@ -364,19 +366,18 @@ function copyText(row) {
       else t = v === ' mod ' ? ' mod ' : v;
       if (['×', '÷', '+', '−', '=', '∠', '<', '>', '≤', '≥'].includes(v)) t = ' ' + v + ' ';
     } else if (n.t === 'frac') {
-      const a = copyText(n.n), b = copyText(n.d);
+      const a = CPT(n.n), b = CPT(n.d);
       t = (CP_SIMPLE(a) ? a : '(' + a + ')') + '/' + (CP_SIMPLE(b) ? b : '(' + b + ')');
       const pv = row[i - 1], nx = row[i + 1];
       if ((pv && !(LOOSE(pv) && pv.v !== ')')) || (nx && !(LOOSE(nx) && nx.v !== '('))) t = '(' + t + ')';
-    } else if (n.t === 'pow') { const e = copyText(n.e); t = '^' + (CP_SIMPLE(e) ? e : '(' + e + ')'); }
-    else if (n.t === 'sqrt') t = '√(' + copyText(n.a) + ')';
-    else if (n.t === 'root') t = copyText(n.n) + '√(' + copyText(n.a) + ')';
-    else if (n.t === 'abs') t = '|' + copyText(n.a) + '|';
-    else if (n.t === 'int') t = '∫ de ' + copyText(n.lo) + ' a ' + copyText(n.hi) + ' de (' + copyText(n.f) + ') dx';
-    else if (n.t === 'sum' || n.t === 'prod') t = (n.t === 'sum' ? 'Σ' : 'Π') + ' de x=' + copyText(n.lo) + ' a ' + copyText(n.hi) + ' de (' + copyText(n.f) + ')';
-    else if (n.t === 'der') t = 'd/dx (' + copyText(n.f) + ')';
-    else if (n.t === 'dera') t = 'd/dx (' + copyText(n.f) + ') en x=' + copyText(n.at);
-    else if (n.t === 'lim') t = 'lím x→' + copyText(n.to) + ' de (' + copyText(n.f) + ')';
+    } else if (n.t === 'pow') { const e = CPT(n.e); t = '^' + (CP_SIMPLE(e) ? e : '(' + e + ')'); }
+    else if (n.t === 'sqrt') t = '√(' + CPT(n.a) + ')';
+    else if (n.t === 'root') t = CPT(n.n) + '√(' + CPT(n.a) + ')';
+    else if (n.t === 'abs') t = '|' + CPT(n.a) + '|';
+    else if (n.t === 'int') t = '∫ de ' + CPT(n.lo) + ' a ' + CPT(n.hi) + ' de (' + CPT(n.f) + ') d' + vOr(n);
+    else if (n.t === 'sum' || n.t === 'prod') t = (n.t === 'sum' ? 'Σ' : 'Π') + ' de ' + vOr(n) + '=' + CPT(n.lo) + ' a ' + CPT(n.hi) + ' de (' + CPT(n.f) + ')';
+    else if (n.t === 'der' || n.t === 'dera') { const d = isPartial(n) ? '∂' : 'd', w = vOr(n); t = d + '/' + d + w + ' (' + CPT(n.f) + ')' + (n.t === 'dera' ? ' en ' + w + '=' + CPT(n.at) : ''); }
+    else if (n.t === 'lim') t = 'lím ' + vOr(n) + '→' + CPT(n.to) + ' de (' + CPT(n.f) + ')';
     else t = '';
     o += t;
   });
@@ -384,13 +385,14 @@ function copyText(row) {
   return o;
 }
 // cierra los paréntesis que quedaron abiertos, como al calcular
+const CPT = r => closeParens(copyText(r));
 function closeParens(t) { let d = 0; for (const ch of t) { if (ch === '(') d++; else if (ch === ')' && d > 0) d--; } return t + ')'.repeat(d); }
-const resWord = r => /^x/.test(r || '') || /^=/.test(r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(r || '');
+const resWord = r => /^[xyzt]/.test(r || '') || /^=/.test(r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(r || '');
 function histLine(h) {
   const e = closeParens(copyText(h.tree || rowFromText(h.e || '')));
   const r = h.rows ? h.rows.map(copyText).join('; ') : h.r || '';
   if (!r || r === e) return e;
-  return e + (resWord(r) || /^[x=]/.test(r) ? '  →  ' : ' = ') + r;
+  return e + (resWord(r) || /^[xyzt=]/.test(r) ? '  →  ' : ' = ') + r;
 }
 // la operación que está en pantalla, con su resultado si se puede calcular
 function currentLine() {
@@ -472,6 +474,30 @@ function openConst() {
   B.innerHTML = CONSTS.map(k => `<li><button type="button" data-c="${k[0]}"><b>${esc(k[1])}</b><span>${esc(k[2])}</span><small>${esc(fnum(+k[3], 'auto'))} ${esc(k[4])}</small></button></li>`).join('');
   document.body.classList.add('copen');
 }
+// 2nd + x: escoger otra letra (y, z, t) para derivar, integrar o resolver
+function openVars() {
+  let p = $('#vpick');
+  if (!p) {
+    p = document.createElement('div'); p.id = 'vpick'; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'Escoger variable');
+    p.innerHTML = VARS.map(v => `<button type="button" data-vp="${v}" aria-label="Variable ${v}">${v}</button>`).join('');
+    document.body.appendChild(p);
+    p.addEventListener('click', e => {
+      const b = e.target.closest('[data-vp]');
+      if (!b) return;
+      e.stopPropagation();
+      closeVars();
+      act('I:' + b.dataset.vp);
+    });
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('#vpick')) closeVars(); }, true);
+  }
+  const key = document.querySelector('[data-k="f' + FK.findIndex(k => k.a2 === 'vars') + '"]');
+  const r = key ? key.getBoundingClientRect() : { left: 20, top: 300, width: 60 };
+  p.hidden = false;
+  const w = p.offsetWidth || 200;
+  p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  p.style.top = Math.max(8, r.top - (p.offsetHeight || 52) - 6) + 'px';
+}
+function closeVars() { const p = $('#vpick'); if (p) p.hidden = true; }
 function pickConst(key) {
   document.body.classList.remove('copen');
   startFresh(false);
@@ -484,7 +510,7 @@ function natKeydown(e) {
   const tg = e.target;
   if (tg.closest && tg.closest('input,select,textarea')) return;
   const k = e.key;
-  const map = { '*': 'I:×', '/': 'T:frac', '-': 'I:−', '+': 'I:+', '^': 'T:pow', '(': 'I:(', ')': 'I:)', ',': 'I:,', '.': 'I:.', '!': 'I:!', '%': 'I:%', '=': 'I:=', x: 'I:x', i: 'I:i', j: 'I:i', p: 'I:π', e: 'I:ℯ' };
+  const map = { '*': 'I:×', '/': 'T:frac', '-': 'I:−', '+': 'I:+', '^': 'T:pow', '(': 'I:(', ')': 'I:)', ',': 'I:,', '.': 'I:.', '!': 'I:!', '%': 'I:%', '=': 'I:=', x: 'I:x', y: 'I:y', z: 'I:z', t: 'I:t', i: 'I:i', j: 'I:i', p: 'I:π', e: 'I:ℯ' };
   let a = null;
   if (k === 'Enter') a = 'eq';
   else if (k === 'Backspace') a = 'del';

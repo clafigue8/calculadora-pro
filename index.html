@@ -429,6 +429,10 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
 .cpick label{display:flex;align-items:center;gap:8px;font-size:13px;min-height:40px}
 .cpick input{width:44px;height:34px;border:1px solid #c3ccd6;border-radius:8px;padding:2px;background:#fff;flex:none}
 .sreset{margin-top:10px;width:100%;min-height:40px;border:1px solid #c3ccd6;background:#fff;color:#24364f;border-radius:10px;font-weight:600}
+#vpick{position:fixed;z-index:60;display:flex;gap:6px;padding:6px;border-radius:14px;background:var(--kfn,#dcefff);box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#vpick[hidden]{display:none}
+#vpick button{min-width:48px;min-height:44px;border:0;border-radius:10px;background:var(--knm,#fff);color:var(--kfn-t,#10223a);font:italic 600 22px "Times New Roman",Georgia,serif}
+#vpick button:active{filter:brightness(.85)}
 </style>
 </head>
 <body data-mode="normal">
@@ -627,6 +631,9 @@ function prep(s) {
   return s;
 }
 let ANS = 0;
+// valores de las variables que una ∫, Σ, Π, lím o derivada está recorriendo (para operaciones anidadas)
+const BOUND = {};
+const VARS = ['x', 'y', 'z', 't'];
 function scope(extra) {
   const m = new Map([
     ['sin', trig('sin')], ['cos', trig('cos')], ['tan', trig('tan')],
@@ -636,6 +643,7 @@ function scope(extra) {
     ['root', (x, n) => M.nthRoot(x, n)], ['ans', ANS]
   ]);
   if (typeof CALC_FNS !== 'undefined') for (const k in CALC_FNS) m.set(k, CALC_FNS[k]);
+  for (const k in BOUND) if (BOUND[k] !== undefined) m.set(k, BOUND[k]);
   if (extra) for (const k in extra) m.set(k, extra[k]);
   return m;
 }
@@ -644,7 +652,7 @@ const ev = (str, extra) => M.evaluate(prep(str), scope(extra));
 function trErr(e) {
   const m = String(e && e.message || e);
   let r;
-  if ((r = m.match(/Undefined (?:symbol|function) (\S+)/))) return 'No reconozco «' + r[1] + '»';
+  if ((r = m.match(/Undefined (?:symbol|function) (\S+)/))) return VARS.includes(r[1]) ? 'La letra ' + r[1] + ' no tiene valor aquí: úsala dentro de una derivada, integral, sumatoria o límite, o escribe una ecuación con =' : 'No reconozco «' + r[1] + '»';
   if (/Parenthesis \) expected/.test(m)) return 'Falta cerrar un paréntesis';
   if (/Unexpected end of expression/.test(m)) return 'Expresión incompleta';
   if (/Unexpected (operator|type)|Value expected|Unexpected/.test(m)) return 'Error de sintaxis';
@@ -1847,10 +1855,29 @@ function loadCirEx(key) {
 
 // ===== Escritura natural: árbol de la expresión, cursor, dibujo y lectura =====
 const NC = v => ({ t: 'c', v });
-const SLOTS = { frac: ['n', 'd'], pow: ['e'], sqrt: ['a'], root: ['n', 'a'], abs: ['a'], int: ['lo', 'hi', 'f'], sum: ['lo', 'hi', 'f'], prod: ['lo', 'hi', 'f'], der: ['f'], dera: ['f', 'at'], lim: ['to', 'f'] };
+const SLOTS = { frac: ['n', 'd'], pow: ['e'], sqrt: ['a'], root: ['n', 'a'], abs: ['a'], int: ['lo', 'hi', 'f', 'w'], sum: ['w', 'lo', 'hi', 'f'], prod: ['w', 'lo', 'hi', 'f'], der: ['w', 'f'], dera: ['w', 'f', 'at'], lim: ['w', 'to', 'f'] };
+// w: la variable de la operación (dx, dy, y=…, t→…); las cuentas guardadas antes no la traen y valen x
+const XW = () => [NC('x')];
+const sk = (n, k) => n[k] || (k === 'w' ? XW() : []);
+const hasW = n => n.t !== 'c' && SLOTS[n.t].includes('w');
+function varOf(n) {
+  const w = sk(n, 'w');
+  if (w.length === 1 && w[0].t === 'c' && VARS.includes(w[0].v)) return w[0].v;
+  throw Error('Escribe una sola variable (x, y, z o t) en ' + (n.t === 'int' ? 'd▫ de la integral' : n.t === 'der' || n.t === 'dera' ? 'd/d▫' : n.t === 'lim' ? '▫→ del límite' : '▫= de la ' + (n.t === 'sum' ? 'sumatoria' : 'productoria')));
+}
+const vOr = n => { try { return varOf(n); } catch (e) { return 'x'; } };
+// completa la variable en cuentas de versiones anteriores
+function normRow(row) {
+  (row || []).forEach(n => {
+    if (n.t === 'c') return;
+    if (hasW(n) && !n.w) { n.w = XW(); n.va = 1; }
+    SLOTS[n.t].forEach(k => { if (k !== 'w') normRow(n[k]); });
+  });
+  return row;
+}
 const BINDS = { int: 'f', sum: 'f', prod: 'f', dera: 'f', lim: 'f' };
 const rowAt = (root, path) => path.reduce((r, [i, s]) => r[i][s], root);
-const isEmptyNode = n => n.t === 'root' ? !n.a.length : SLOTS[n.t].every(s => !n[s].length);
+const isEmptyNode = n => n.t === 'root' ? !n.a.length : SLOTS[n.t].every(s => s === 'w' || !sk(n, s).length);
 const TOKMAP = { 'Re(': 're(', 'Im(': 'im(', '∞': 'Infinity' };
 
 // --- serialización a texto para math.js (luego pasa por prep) ---
@@ -1859,23 +1886,23 @@ function serRow(row) {
   for (const n of row) {
     let s;
     if (n.t === 'c') {
-      s = n.v[0] === '#' && n.v.length > 1 ? tokenStr(n.v) : n.v === 'x' || n.v === 'i' ? '(' + n.v + ')' : n.v === 'mod' ? ' mod ' : n.v === 'Ans' ? (n.a ? '(' + n.a + ')' : '(ans)') : TOKMAP[n.v] ?? n.v;
+      s = n.v[0] === '#' && n.v.length > 1 ? tokenStr(n.v) : VARS.includes(n.v) || n.v === 'i' ? '(' + n.v + ')' : n.v === 'mod' ? ' mod ' : n.v === 'Ans' ? (n.a ? '(' + n.a + ')' : '(ans)') : TOKMAP[n.v] ?? n.v;
       if (/^[0-9.]$/.test(s) && P.length && /^[0-9.]+$/.test(P[P.length - 1])) { P[P.length - 1] += s; continue; }
     } else {
-      SLOTS[n.t].forEach(k => { if (!n[k].length) throw Error('Completa los espacios vacíos'); });
+      SLOTS[n.t].forEach(k => { if (k !== 'w' && !sk(n, k).length) throw Error('Completa los espacios vacíos'); });
       if (n.t === 'frac') s = `((${serRow(n.n)})/(${serRow(n.d)}))`;
       else if (n.t === 'pow') s = `^(${serRow(n.e)})`;
       else if (n.t === 'sqrt') s = `sqrt(${serRow(n.a)})`;
       else if (n.t === 'root') s = `root(${serRow(n.a)},${serRow(n.n)})`;
       else if (n.t === 'abs') s = `abs(${serRow(n.a)})`;
       else {
-        const F = '"' + prep(serRow(n.f)) + '"';
-        if (n.t === 'int') s = `nint(${F},${serRow(n.lo)},${serRow(n.hi)})`;
-        else if (n.t === 'sum') s = `nsum(${F},${serRow(n.lo)},${serRow(n.hi)})`;
-        else if (n.t === 'prod') s = `nprod(${F},${serRow(n.lo)},${serRow(n.hi)})`;
-        else if (n.t === 'der') s = `nder(${F},x)`;
-        else if (n.t === 'dera') s = `nder(${F},${serRow(n.at)})`;
-        else s = `nlim(${F},${serRow(n.to)})`;
+        const F = JSON.stringify(prep(serRow(n.f))), w = varOf(n), V = JSON.stringify(w);
+        if (n.t === 'int') s = `nint(${F},${serRow(n.lo)},${serRow(n.hi)},${V})`;
+        else if (n.t === 'sum') s = `nsum(${F},${serRow(n.lo)},${serRow(n.hi)},${V})`;
+        else if (n.t === 'prod') s = `nprod(${F},${serRow(n.lo)},${serRow(n.hi)},${V})`;
+        else if (n.t === 'der') s = `nder(${F},(${w}),${V})`;
+        else if (n.t === 'dera') s = `nder(${F},${serRow(n.at)},${V})`;
+        else s = `nlim(${F},${serRow(n.to)},${V})`;
       }
     }
     P.push(s);
@@ -1895,10 +1922,40 @@ function serRow(row) {
   }
   return P.join('').replace(/\bRe\(/g, 're(').replace(/\bIm\(/g, 'im(');
 }
-const hasChar = (row, v) => row.some(n => n.t === 'c' ? n.v === v : SLOTS[n.t].some(k => hasChar(n[k], v)));
-// x libre: la x dentro de ∫, Σ, Π, lím y d/dx|ₐ es la variable de esa operación
-const hasFreeX = row => row.some(n => n.t === 'c' ? n.v === 'x' : SLOTS[n.t].some(k => BINDS[n.t] !== k && hasFreeX(n[k])));
-const hasCalc = row => row.some(n => n.t !== 'c' && (n.t in BINDS || n.t === 'der' || SLOTS[n.t].some(k => hasCalc(n[k]))));
+const hasChar = (row, v) => row.some(n => n.t === 'c' ? n.v === v : SLOTS[n.t].some(k => k !== 'w' && hasChar(sk(n, k), v)));
+// letras sin valor: la variable de ∫, Σ, Π, lím y d/d▫|ₐ queda ligada dentro de su operación;
+// la derivada d/d▫ (sin punto) da una función, así que sus letras siguen libres
+function freeVars(row, out = new Set()) {
+  (row || []).forEach(n => {
+    if (n.t === 'c') { if (VARS.includes(n.v)) out.add(n.v); return; }
+    SLOTS[n.t].forEach(k => {
+      if (k === 'w') return;
+      if (BINDS[n.t] === k) { const s = freeVars(sk(n, k)); s.delete(vOr(n)); s.forEach(v => out.add(v)); }
+      else freeVars(sk(n, k), out);
+    });
+  });
+  return out;
+}
+const hasFreeX = row => freeVars(row).size > 0;
+const hasCalc = row => row.some(n => n.t !== 'c' && (n.t in BINDS || n.t === 'der' || SLOTS[n.t].some(k => k !== 'w' && hasCalc(sk(n, k)))));
+const hasDer = row => row.some(n => n.t !== 'c' && (n.t === 'der' || SLOTS[n.t].some(k => k !== 'w' && hasDer(sk(n, k)))));
+const hasBinder = row => row.some(n => n.t !== 'c' && (n.t in BINDS || SLOTS[n.t].some(k => k !== 'w' && hasBinder(sk(n, k)))));
+// elige sola la variable mientras la persona no la haya cambiado: la única letra que hay, o x
+function autoVars(row) {
+  (row || []).forEach(n => {
+    if (n.t === 'c') return;
+    SLOTS[n.t].forEach(k => { if (k !== 'w') autoVars(n[k]); });
+    if (hasW(n) && (n.va || !n.w || !n.w.length)) {
+      const fv = [...freeVars(sk(n, 'f'))], cur = n.w && n.w.length ? vOr(n) : 'x';
+      const pick = fv.length === 1 ? fv[0] : fv.includes(cur) ? cur : fv.includes('x') ? 'x' : fv[0] || cur;
+      if (!n.w || !n.w.length || pick !== cur) n.w = [NC(pick)];
+      n.va = 1;
+    }
+  });
+  return row;
+}
+// derivada parcial cuando la función tiene más de una letra
+const isPartial = n => freeVars(sk(n, 'f')).size > 1;
 const rowFromText = s => [...String(s || '')].map(NC);
 
 // --- dibujo ---
@@ -1935,7 +1992,7 @@ function drawRow(row, path, opt, nested) {
       e = document.createElement('span');
       let v = dispChar(n.v);
       if (v === '.' && !opt && !(i > 0 && row[i - 1].t === 'c' && /^[0-9]$/.test(row[i - 1].v))) v = '0.';
-      e.className = 'ch' + (OPS.has(v) ? ' op' : '') + (n.v === 'x' ? ' vx' : '') + (n.v === 'i' ? ' vi' : '') + (n.v[0] === '#' && n.v.length > 1 ? ' cst' : '');
+      e.className = 'ch' + (OPS.has(v) ? ' op' : '') + (VARS.includes(n.v) ? ' vx' : '') + (n.v === 'i' ? ' vi' : '') + (n.v[0] === '#' && n.v.length > 1 ? ' cst' : '');
       e.textContent = v;
     } else if (n.t === 'frac') {
       e = document.createElement('span'); e.className = 'mf';
@@ -1953,29 +2010,30 @@ function drawRow(row, path, opt, nested) {
     } else if (n.t === 'abs') {
       e = drawRow(n.a, path && [...path, [i, 'a']], opt, true); e.classList.add('ma');
     } else {
-      const sl = k => drawRow(n[k], path && [...path, [i, k]], opt, true);
+      const sl = k => drawRow(sk(n, k), path && [...path, [i, k]], opt, true);
       const tx = (c, t) => { const q = document.createElement('span'); q.className = c; q.textContent = t; return q; };
       e = document.createElement('span'); e.className = 'mc';
       if (n.t === 'int' || n.t === 'sum' || n.t === 'prod') {
         const col = document.createElement('span'); col.className = 'bl';
         const hi = sl('hi'); hi.classList.add('bh');
         const lo = sl('lo'); lo.classList.add('bo');
-        if (n.t !== 'int') { const w = document.createElement('span'); w.className = 'mr bo'; w.append(tx('ch vx', 'x'), tx('ch', '=')); lo.classList.remove('bo'); w.appendChild(lo); col.append(hi, tx('bg', n.t === 'sum' ? 'Σ' : 'Π'), w); }
+        if (n.t !== 'int') { const w = document.createElement('span'); w.className = 'mr bo'; w.append(sl('w'), tx('ch', '=')); lo.classList.remove('bo'); w.appendChild(lo); col.append(hi, tx('bg', n.t === 'sum' ? 'Σ' : 'Π'), w); }
         else col.append(hi, tx('bg bi', '∫'), lo);
         const f = sl('f'); f.classList.add('bf');
         e.append(col, f);
-        if (n.t === 'int') e.append(tx('ch dx', 'dx'));
+        if (n.t === 'int') { const dw = document.createElement('span'); dw.className = 'mr dx'; dw.append(tx('ch', 'd'), sl('w')); e.append(dw); }
       } else if (n.t === 'der' || n.t === 'dera') {
         const d = document.createElement('span'); d.className = 'mf dd';
-        const a = document.createElement('span'); a.className = 'mr mn'; a.textContent = 'd';
-        const b = document.createElement('span'); b.className = 'mr md'; b.textContent = 'dx';
+        const dl = isPartial(n) ? '∂' : 'd';
+        const a = document.createElement('span'); a.className = 'mr mn'; a.textContent = dl;
+        const b = document.createElement('span'); b.className = 'mr md'; b.append(tx('ch', dl), sl('w'));
         d.append(a, b);
         const f = sl('f'); f.classList.add('bp');
         e.append(d, f);
-        if (n.t === 'dera') { const at = document.createElement('span'); at.className = 'mr ev'; const v = sl('at'); at.append(tx('ch', 'x'), tx('ch', '='), v); e.append(tx('ch vb', '|'), at); }
+        if (n.t === 'dera') { const at = document.createElement('span'); at.className = 'mr ev'; const v = sl('at'); at.append(tx('ch', vOr(n)), tx('ch', '='), v); e.append(tx('ch vb', '|'), at); }
       } else {
         const col = document.createElement('span'); col.className = 'bl lm';
-        const w = document.createElement('span'); w.className = 'mr bo'; w.append(tx('ch vx', 'x'), tx('ch', '→'), sl('to'));
+        const w = document.createElement('span'); w.className = 'mr bo'; w.append(sl('w'), tx('ch', '→'), sl('to'));
         col.append(tx('lt', 'lím'), w);
         const f = sl('f'); f.classList.add('bf');
         e.append(col, f);
@@ -1993,8 +2051,20 @@ function staticRow(row, cls) { const e = drawRow(row, null, null, false); e.clas
 // --- editor ---
 const ED = { root: [], cur: { path: [], i: 0 } };
 const edRow = () => rowAt(ED.root, ED.cur.path);
-function edSet(root) { ED.root = root; ED.cur = { path: [], i: root.length }; }
+function edSet(root) { ED.root = normRow(root); ED.cur = { path: [], i: root.length }; }
+// la persona escribe en el espacio de la variable: deja de elegirse sola
+function inW() {
+  const p = ED.cur.path;
+  if (!p.length || p[p.length - 1][1] !== 'w') return null;
+  return parentOf(p).node;
+}
 function edInsert(nodes, enter) {
+  const wn = inW();
+  if (wn) {
+    delete wn.va;
+    // una letra reemplaza la variable que había
+    if (nodes.length === 1 && nodes[0].t === 'c' && VARS.includes(nodes[0].v)) { wn.w = [nodes[0]]; ED.cur.i = 1; return; }
+  }
   const row = edRow(), i = ED.cur.i;
   row.splice(i, 0, ...nodes);
   if (enter) ED.cur = { path: [...ED.cur.path, [i + enter.k, enter.s]], i: enter.end ? nodes[enter.k][enter.s].length : 0 };
@@ -2015,7 +2085,7 @@ function edTemplate(t) {
       }
       if (j < 0) j = ED.cur.i;
     } else {
-      const atom = n => n.t === 'c' ? /^[0-9.]$/.test(n.v) || ['x', 'π', 'ℯ', 'i', 'Ans', '#M'].includes(n.v) || (n.v[0] === '#' && n.v.length > 1) : ['pow', 'sqrt', 'root', 'abs', 'frac'].includes(n.t);
+      const atom = n => n.t === 'c' ? /^[0-9.]$/.test(n.v) || [...VARS, 'π', 'ℯ', 'i', 'Ans', '#M'].includes(n.v) || (n.v[0] === '#' && n.v.length > 1) : ['pow', 'sqrt', 'root', 'abs', 'frac'].includes(n.t);
       while (j > 0 && atom(row[j - 1])) j--;
     }
     const taken = row.splice(j, ED.cur.i - j);
@@ -2032,10 +2102,10 @@ function edTemplate(t) {
   else if (t === 'exp') edInsert([NC('ℯ'), { t: 'pow', e: [] }], { k: 1, s: 'e' });
   else if (t === 'ten') edInsert([NC('1'), NC('0'), { t: 'pow', e: [] }], { k: 2, s: 'e' });
   else if (t === 'e10') edInsert([NC('×'), NC('1'), NC('0'), { t: 'pow', e: [] }], { k: 3, s: 'e' });
-  else if (t === 'int' || t === 'sum' || t === 'prod') edInsert([{ t, lo: [], hi: [], f: [] }], { k: 0, s: 'lo' });
-  else if (t === 'der') edInsert([{ t: 'der', f: [] }], { k: 0, s: 'f' });
-  else if (t === 'dera') edInsert([{ t: 'dera', f: [], at: [] }], { k: 0, s: 'f' });
-  else if (t === 'lim') edInsert([{ t: 'lim', to: [], f: [] }], { k: 0, s: 'to' });
+  else if (t === 'int' || t === 'sum' || t === 'prod') edInsert([{ t, w: XW(), va: 1, lo: [], hi: [], f: [] }], { k: 0, s: 'lo' });
+  else if (t === 'der') edInsert([{ t: 'der', w: XW(), va: 1, f: [] }], { k: 0, s: 'f' });
+  else if (t === 'dera') edInsert([{ t: 'dera', w: XW(), va: 1, f: [], at: [] }], { k: 0, s: 'f' });
+  else if (t === 'lim') edInsert([{ t: 'lim', w: XW(), va: 1, to: [], f: [] }], { k: 0, s: 'to' });
 }
 function parentOf(path) {
   const pp = path.slice(0, -1), [ni, s] = path[path.length - 1];
@@ -2075,6 +2145,12 @@ function edUpDown() {
 }
 function edDelete() {
   const { path, i } = ED.cur, row = edRow();
+  const wn = inW();
+  if (wn) {
+    // borrar la variable devuelve la elección automática
+    if (i > 0) { wn.w.splice(i - 1, 1); ED.cur.i--; if (!wn.w.length) wn.va = 1; return; }
+    edLeft(); return;
+  }
   if (i > 0) {
     const n = row[i - 1];
     if (n.t === 'c' || isEmptyNode(n)) { row.splice(i - 1, 1); ED.cur.i--; }
@@ -2159,7 +2235,7 @@ function valueRow(v, exact) {
   return [NC(fval(v))];
 }
 // polinomio (coeficientes ascendentes, complejos) como fila natural
-function polyRow(co, exact, v = 'x') {
+function polyRow(co, exact, v = SV) {
   const out = [];
   for (let k = co.length - 1; k >= 0; k--) {
     let c = co[k];
@@ -2182,11 +2258,17 @@ const eqRow = (lhs, rhs) => [...lhs, NC('='), ...rhs];
 // ===== Cálculo: integrales, derivadas, sumatorias, productorias y límites =====
 // Siempre en radianes, como en los libros de cálculo.
 function withRad(fn) { const o = S.ang; S.ang = 'rad'; try { return fn(); } finally { S.ang = o; } }
-function innerF(fs) {
+// pone v = val mientras corre fn, para que las operaciones de adentro también lo vean
+function bindVar(v, val, sc, fn) {
+  const had = Object.prototype.hasOwnProperty.call(BOUND, v), old = BOUND[v];
+  BOUND[v] = val; sc.set(v, val);
+  try { return fn(); } finally { if (had) BOUND[v] = old; else delete BOUND[v]; }
+}
+function innerF(fs, v = 'x') {
   let code;
   try { code = M.compile(fs); } catch (e) { throw Error(trErr(e)); }
   const sc = scope();
-  return x => withRad(() => { sc.set('x', typeof x === 'number' ? x : M.complex(x[0], x[1])); return toC(code.evaluate(sc)); });
+  return x => withRad(() => bindVar(v, typeof x === 'number' ? x : M.complex(x[0], x[1]), sc, () => toC(code.evaluate(sc))));
 }
 const realOf = (v, what) => { const c = toC(v); if (!isReal(c)) throw Error(what + ' debe ser real'); return c[0]; };
 
@@ -2206,7 +2288,7 @@ function gk(f, a, b) {
 }
 function integrate(f, a, b) {
   let evals = 0;
-  const g = x => { evals++; const v = f(x); if (!isFinite(v[0]) || !isFinite(v[1])) throw Error('La función no está definida en x = ' + fnum(x, 'auto') + ' dentro del intervalo'); return v; };
+  const g = x => { evals++; const v = f(x); if (!isFinite(v[0]) || !isFinite(v[1])) throw Error('La función no está definida en ' + (f.v || 'x') + ' = ' + fnum(x, 'auto') + ' dentro del intervalo'); return v; };
   const tot = gk(g, a, b);
   const tol = Math.max(1e-13, 1e-12 * C.abs(tot.v));
   const rec = (a, b, r, d) => {
@@ -2219,13 +2301,14 @@ function integrate(f, a, b) {
   if (evals > 300000) throw Error('La integral no converge (¿es impropia o divergente?)');
   return v;
 }
-function nint(fs, lo, hi) {
+function nint(fs, lo, hi, vb = 'x') {
   let a = realOf(lo, 'El límite inferior'), b = realOf(hi, 'El límite superior');
   if (a === b) return 0;
   let s = 1;
   if (a > b) { [a, b] = [b, a]; s = -1; }
-  const F = innerF(fs);
+  const F = innerF(fs, vb);
   const f = x => F(x);
+  f.v = vb;
   let v;
   if (a === -Infinity && b === Infinity) v = integrate(t => C.sc(f(t / (1 - t * t)), (1 + t * t) / (1 - t * t) ** 2), -1, 1);
   else if (b === Infinity) v = integrate(t => C.sc(f(a + t / (1 - t)), 1 / (1 - t) ** 2), 0, 1);
@@ -2242,9 +2325,11 @@ const cval = v => {
 
 // --- derivada: simbólica con math.js, numérica de respaldo ---
 const toNative = fs => fs.replace(/\blog\(/g, 'log10(').replace(/\bln\(/g, 'log(').replace(/\broot\(/g, 'nthRoot(');
-function derivNode(fs) {
+function derivNode(fs, v = 'x') { return derivNodeN(toNative(fs), v); }
+// fs ya en nombres de math.js (log natural = log)
+function derivNodeN(fs, v = 'x') {
   let node;
-  try { node = M.derivative(M.parse(toNative(fs)), 'x'); } catch (e) { return null; }
+  try { node = M.derivative(M.parse(fs), v); } catch (e) { return null; }
   try { node = M.simplify(node); } catch (e) { /* deja sin simplificar */ }
   try {
     const r = M.rationalize(node);
@@ -2254,17 +2339,19 @@ function derivNode(fs) {
   } catch (e) { /* no es racional */ }
   return node;
 }
-function nder(fs, at) {
+function nder(fs, at, w = 'x') {
   const z = toC(at);
-  const node = derivNode(fs);
+  const node = derivNode(fs, w);
   if (node) {
     try {
-      const v = toC(node.evaluate({ x: isReal(z) ? z[0] : M.complex(z[0], z[1]), ans: ANS }));
+      // la derivada ya viene con los nombres de math.js (log es el natural) y en radianes
+      const sc = scope({ log: (x, b) => b === undefined ? M.log(x) : M.log(x, b) });
+      const v = withRad(() => toC(bindVar(w, isReal(z) ? z[0] : M.complex(z[0], z[1]), sc, () => node.evaluate(sc))));
       if (isFinite(v[0]) && isFinite(v[1])) return cval(v);
     } catch (e) { /* numérica */ }
   }
   if (!isReal(z)) throw Error('No pude derivar en un punto complejo');
-  const F = innerF(fs), x = z[0];
+  const F = innerF(fs, w), x = z[0];
   // diferencias centrales con extrapolación de Richardson
   let h = 0.1 * Math.max(1, Math.abs(x)), R = [];
   for (let k = 0; k < 8; k++, h /= 2) {
@@ -2273,7 +2360,7 @@ function nder(fs, at) {
     R.push(row);
   }
   const v = R[7][7];
-  if (!isFinite(v[0])) throw Error('La función no es derivable en x = ' + fnum(x, 'auto'));
+  if (!isFinite(v[0])) throw Error('La función no es derivable en ' + w + ' = ' + fnum(x, 'auto'));
   return cval(snapC(v));
 }
 
@@ -2284,11 +2371,12 @@ function intBound(v, what) {
   if (Math.abs(x - Math.round(x)) > 1e-9) throw Error(what + ' debe ser un entero');
   return Math.round(x);
 }
-function nsum(fs, lo, hi) {
+function nsum(fs, lo, hi, v = 'x') {
+  const vv = v;
   const a = intBound(lo, 'El inicio'), b = intBound(hi, 'El final');
   if (a === -Infinity) throw Error('La sumatoria debe empezar en un número');
   if (b < a) return 0;
-  const F = innerF(fs);
+  const F = innerF(fs, v);
   if (b !== Infinity) {
     if (b - a > 2e6) throw Error('Son demasiados términos (máximo 2 000 000)');
     let s = [0, 0], c = [0, 0];
@@ -2300,7 +2388,7 @@ function nsum(fs, lo, hi) {
   let s = [0, 0], c = [0, 0], last = [];
   for (let k = a; k <= N + 12; k++) {
     const v = F(k);
-    if (!isFinite(v[0]) || !isFinite(v[1])) throw Error('Un término no está definido en x = ' + k);
+    if (!isFinite(v[0]) || !isFinite(v[1])) throw Error('Un término no está definido en ' + vv + ' = ' + k);
     const y = C.sub(v, c), t = C.add(s, y); c = C.sub(C.sub(t, s), y); s = t;
     if (k >= N) { P.push(s); last.push(v); }
   }
@@ -2315,16 +2403,16 @@ function nsum(fs, lo, hi) {
   }
   // cola ≈ integral de N + ½ a ∞ (Euler–Maclaurin)
   let tail;
-  try { tail = toC(nint(fs, N + 12.5, Infinity)); } catch (e) { tail = [Infinity, 0]; }
+  try { tail = toC(nint(fs, N + 12.5, Infinity, vv)); } catch (e) { tail = [Infinity, 0]; }
   if (!isFinite(tail[0])) return Infinity;
   return cval(C.add(P[P.length - 1], tail));
 }
-function nprod(fs, lo, hi) {
+function nprod(fs, lo, hi, v = 'x') {
   const a = intBound(lo, 'El inicio'), b = intBound(hi, 'El final');
   if (!isFinite(a) || !isFinite(b)) throw Error('La productoria necesita límites finitos');
   if (b < a) return 1;
   if (b - a > 2e6) throw Error('Son demasiados factores (máximo 2 000 000)');
-  const F = innerF(fs);
+  const F = innerF(fs, v);
   let p = [1, 0];
   for (let k = a; k <= b; k++) p = C.mul(p, F(k));
   return cval(p);
@@ -2365,9 +2453,9 @@ function sideLimit(F, a, dir) {
   if (!isFinite(best[0])) best = vals[13];
   return best;
 }
-function nlim(fs, to) {
+function nlim(fs, to, v = 'x') {
   const a = realOf(to, 'El punto del límite');
-  const F = innerF(fs);
+  const F = innerF(fs, v);
   const near = (u, v) => u[0] === v[0] || isFinite(u[0]) && isFinite(v[0]) && C.abs(C.sub(u, v)) <= 1e-6 * Math.max(1, C.abs(u), C.abs(v));
   if (!isFinite(a)) return cval(snapC(sideLimit(F, a, 1)));
   const R = snapC(sideLimit(F, a, 1)), L = snapC(sideLimit(F, a, -1));
@@ -2434,6 +2522,30 @@ function nodeRow(n) {
   return go(n);
 }
 
+// --- derivadas simbólicas con varias letras, también encadenadas (∂/∂y de ∂/∂x …) ---
+// devuelve el texto en nombres de math.js; cada derivada se resuelve de adentro hacia afuera
+function symNative(row, steps) {
+  const subs = [];
+  const walk = r => (r || []).map(n => {
+    if (n.t === 'c') return n;
+    if (n.t === 'der') {
+      const w = varOf(n), inner = symNative(n.f, steps);
+      const node = derivNodeN(inner, w);
+      if (!node) throw Error('No pude derivar esa expresión simbólicamente');
+      const fv = freeVars(n.f);
+      if (steps) steps.push({ t: 'Derivo respecto a ' + w + (fv.size > 1 ? ' (' + [...fv].filter(v => v !== w).join(', ') + (fv.size > 2 ? ' quedan' : ' queda') + ' como constante' + (fv.size > 2 ? 's' : '') + '):' : ':'), r: [{ t: 'frac', n: [NC(fv.size > 1 ? '∂' : 'd')], d: [NC(fv.size > 1 ? '∂' : 'd'), NC(w)] }, NC('('), ...n.f, NC(')'), NC('='), ...nodeRow(node)] });
+      subs.push('(' + node.toString() + ')');
+      return NC('§' + (subs.length - 1) + '§');
+    }
+    if (n.t in BINDS) throw Error('Con letras sin valor no puedo calcular integrales, sumatorias ni límites');
+    const m = { ...n };
+    SLOTS[n.t].forEach(k => { if (k !== 'w') m[k] = walk(n[k]); });
+    return m;
+  });
+  const s = toNative(prep(serRow(walk(row))));
+  return s.replace(/§(\d+)§/g, (_, k) => subs[+k]);
+}
+
 // ===== Resolver y desarrollar dentro de la calculadora =====
 const numS = n => String(n).replace(/^-/, '−');
 // coeficientes de un polinomio (ascendentes) a partir de una función compleja; null si no es polinomio
@@ -2470,16 +2582,18 @@ function polyFromFn(f) {
     return P;
   } catch (e) { return null; }
 }
-function compileX(str) {
+// la letra que se está resolviendo o desarrollando (x, y, z o t)
+let SV = 'x';
+function compileX(str, v = SV) {
   const code = M.compile(str), sc = scope();
-  return z => { sc.set('x', Math.abs(z[1]) === 0 ? z[0] : M.complex(z[0], z[1])); return toC(code.evaluate(sc)); };
+  return z => toC(bindVar(v, Math.abs(z[1]) === 0 ? z[0] : M.complex(z[0], z[1]), sc, () => code.evaluate(sc)));
 }
 function tryRational(str) {
   try {
     const r = M.rationalize(str, {}, true);
-    if (r.variables.length !== 1 || r.variables[0] !== 'x') return null;
+    if (r.variables.length !== 1 || r.variables[0] !== SV) return null;
     const nf = M.compile(r.numerator.toString()), df = M.compile(r.denominator.toString());
-    const g = c => z => toC(c.evaluate({ x: M.complex(z[0], z[1]) }));
+    const g = c => z => toC(c.evaluate({ [SV]: M.complex(z[0], z[1]) }));
     const num = polyFromFn(g(nf)), den = polyFromFn(g(df));
     if (!num || !den || den.length < 2) return null;
     return { num, den };
@@ -2492,7 +2606,7 @@ function splitEq(row) {
   return parts;
 }
 const rowKey = r => JSON.stringify(r);
-const xs = k => NC('x' + sub(k));
+const xs = k => NC(SV + sub(k));
 function rootLines(roots, exact) {
   let k = 0;
   return roots.map(r => {
@@ -2658,10 +2772,58 @@ function solveNumeric(f, steps) {
   return { roots: [], msg: 'Sin raíces reales encontradas' };
 }
 
+// cambia la x de los pasos y resultados por la letra que se resolvió
+function renameX(row, v) {
+  return (row || []).map(n => {
+    if (n.t === 'c') return n.v === 'x' || /^x[₀-₉]+$/.test(n.v) ? NC(v + n.v.slice(1)) : n;
+    const m = { ...n };
+    SLOTS[n.t].forEach(k => { if (k !== 'w' && n[k]) m[k] = renameX(n[k], v); });
+    return m;
+  });
+}
 // punto de entrada: devuelve {mk(exact) → filas, steps, text, ans}
 function solveOrExpand(tree) {
+  autoVars(tree);
+  const fv = [...freeVars(tree)];
   const parts = splitEq(tree);
   if (parts.length > 2) throw Error('Usa un solo signo =');
+  const one = tree.length === 1 && tree[0].t === 'der';
+  if (fv.length > 1 || one) {
+    if (parts.length > 1) throw Error('Para resolver una ecuación deja una sola letra sin valor (aquí hay ' + fv.join(', ').replace(/, (\S+)$/, ' y $1') + ')');
+    return symbolicExpand(tree, fv);
+  }
+  const v = fv[0] || 'x', o = SV;
+  SV = v;
+  try {
+    const r = solveCore(tree);
+    if (v !== 'x') {
+      const rx = t => t.replace(/(^|[^a-zA-Záéíóúñ])x(?![a-zA-Záéíóúñ])/g, '$1' + v);
+      r.steps.forEach((s, k) => { s.t = rx(s.t); if (k && s.r) s.r = renameX(s.r, v); });
+      r.text = rx(r.text);
+      const mk = r.mk;
+      r.mk = ex => { const o2 = SV; SV = v; try { return mk(ex).map(row => renameX(row, v)); } finally { SV = o2; } };
+    }
+    return r;
+  } finally { SV = o; }
+}
+// varias letras o una derivada sola: resultado simbólico, simplificado
+function symbolicExpand(tree, fv) {
+  const steps = [{ t: 'Expresión:', r: tree }];
+  const s = symNative(tree, steps);
+  let node;
+  try { node = M.simplify(s); } catch (e) { throw Error(trErr(e)); }
+  try {
+    const r = M.rationalize(node);
+    const nd = t => (t.match(/\//g) || []).length;
+    if (nd(r.toString()) < nd(node.toString()) || nd(r.toString()) === nd(node.toString()) && r.toString().length < node.toString().length) node = r;
+  } catch (e) { /* no es racional */ }
+  const row = nodeRow(node);
+  const last = steps[steps.length - 1].r, eqAt = last ? last.findIndex(n => n.t === 'c' && n.v === '=') : -1;
+  if (!(eqAt >= 0 && rowKey(last.slice(eqAt + 1)) === rowKey(row) && tree.length === 1)) steps.push({ t: 'Simplifico:', r: [NC('='), ...row] });
+  return { mk: () => [[NC('='), ...row]], steps, text: '= ' + node.toString(), ans: null };
+}
+function solveCore(tree) {
+  const parts = splitEq(tree);
   const eq = parts.length === 2;
   if (eq && (!parts[0].length || !parts[1].length)) throw Error('Falta un lado de la ecuación');
   const Ls = prep(serRow(parts[0])), Rs = eq ? prep(serRow(parts[1])) : null;
@@ -2673,13 +2835,6 @@ function solveOrExpand(tree) {
     steps.push({ t: 'Lado izquierdo:', r: cpxRow(a, true) }, { t: 'Lado derecho:', r: cpxRow(b, true) });
     const w = ok ? 'Verdadero' : 'Falso';
     return { mk: () => [[NC(w)]], steps, text: w, ans: null };
-  }
-  if (!eq && tree.length === 1 && tree[0].t === 'der') {
-    const fs = prep(serRow(tree[0].f)), node = derivNode(fs);
-    if (!node) throw Error('No pude derivar esa expresión simbólicamente');
-    const row = nodeRow(node);
-    steps.push({ t: 'Derivo respecto a x con las reglas de derivación (en radianes) y simplifico:', r: [{ t: 'frac', n: [NC('d')], d: rowFromText('dx') }, NC('='), ...row] });
-    return { mk: () => [[NC('='), ...row]], steps, text: '= ' + node.toString(), ans: null };
   }
   const E = eq ? `(${Ls})-(${Rs})` : Ls;
   const f = compileX(E);
@@ -2711,7 +2866,7 @@ function solveOrExpand(tree) {
 }
 function polyText(P) {
   return P.map((c, k) => [c, k]).reverse().filter(([c]) => C.abs(c) > 0)
-    .map(([c, k]) => (isReal(c) ? fnum(c[0], 'auto') : '(' + fc(c, 'rect') + ')') + (k ? 'x' + (k > 1 ? sup(k) : '') : '')).join(' + ').replace(/\+ −/g, '− ') || '0';
+    .map(([c, k]) => (isReal(c) ? fnum(c[0], 'auto') : '(' + fc(c, 'rect') + ')') + (k ? SV + (k > 1 ? sup(k) : '') : '')).join(' + ').replace(/\+ −/g, '− ') || '0';
 }
 
 // ===== Interfaz =====
@@ -2918,8 +3073,8 @@ const FRI = '<span class="ki"><i></i><i></i></span>';
 const FK = [
   { l: FRI, a: 'T:frac', al: 'Fracción', l2: 'mod', a2: 'I: mod ' }, { l: '√▫', a: 'T:sqrt', al: 'Raíz cuadrada', l2: '∛▫', a2: 'T:cbrt' }, { l: 'x²', a: 'T:pow2', l2: 'x³', a2: 'T:pow3' }, { l: 'x<sup>▫</sup>', a: 'T:pow', al: 'Potencia', l2: '<sup>▫</sup>√▫', a2: 'T:root' }, { l: 'x⁻¹', a: 'T:powm1', l2: '|▫|', a2: 'T:abs' },
   { t: 'sin' }, { t: 'cos' }, { t: 'tan' }, { l: 'ln', a: 'I:ln(', l2: 'eˣ', a2: 'T:exp' }, { l: 'log', a: 'I:log(', l2: '10ˣ', a2: 'T:ten' },
-  { l: '∫<sub>a</sub><sup>b</sup>', a: 'T:int', al: 'Integral definida', l2: '<sup>d</sup>⁄<sub>dx</sub>|ₐ', a2: 'T:dera' }, { l: '<sup>d</sup>⁄<sub>dx</sub>', a: 'T:der', al: 'Derivada', l2: 'lím', a2: 'T:lim' }, { l: 'Σ', a: 'T:sum', al: 'Sumatoria', l2: 'Π', a2: 'T:prod' }, { l: '(', a: 'I:(' }, { l: ')', a: 'I:)', l2: ',', a2: 'I:,' },
-  { l: 'x', a: 'I:x', c: 'var', al: 'Variable x', l2: '∞', a2: 'I:∞' }, { l: '=', a: 'I:=', c: 'var', al: 'Signo igual de ecuación', l2: '%', a2: 'I:%' }, { l: 'π', a: 'I:π', l2: 'conj', a2: 'I:conj(' }, { l: '<span class="big">ℯ</span>', a: 'I:ℯ', al: 'Número e', l2: 'arg', a2: 'I:arg(' }, { l: 'n!', a: 'I:!', l2: 'nCr', a2: 'I:nCr(' },
+  { l: '∫<sub>a</sub><sup>b</sup>', a: 'T:int', al: 'Integral definida', l2: '<sup>d</sup>⁄<sub>dx</sub>|ₐ', a2: 'T:dera' }, { l: '<sup>d</sup>⁄<sub>dx</sub>', a: 'T:der', al: 'Derivada', l2: 'lím', a2: 'T:lim' }, { l: 'Σ', a: 'T:sum', al: 'Sumatoria', l2: 'Π', a2: 'T:prod' }, { l: '(', a: 'I:(', l2: '∞', a2: 'I:∞' }, { l: ')', a: 'I:)', l2: ',', a2: 'I:,' },
+  { l: 'x', a: 'I:x', c: 'var', al: 'Variable x', l2: 'y z t', a2: 'vars' }, { l: '=', a: 'I:=', c: 'var', al: 'Signo igual de ecuación', l2: '%', a2: 'I:%' }, { l: 'π', a: 'I:π', l2: 'conj', a2: 'I:conj(' }, { l: '<span class="big">ℯ</span>', a: 'I:ℯ', al: 'Número e', l2: 'arg', a2: 'I:arg(' }, { l: 'n!', a: 'I:!', l2: 'nCr', a2: 'I:nCr(' },
   { l: 'i', a: 'I:i', c: 'var', al: 'Unidad imaginaria', l2: 'Re', a2: 'I:Re(' }, { l: '<span class="big">∠</span>', a: 'I:∠', al: 'Ángulo (forma polar)', l2: 'Im', a2: 'I:Im(' }, { l: 'nPr', a: 'I:nPr(', l2: 'mcd', a2: 'I:gcd(' }, { l: 'MR', a: 'mr', c: 'mod', al: 'Recuperar memoria', l2: 'MC', a2: 'mc' }, { l: 'M+', a: 'mp', c: 'mod', al: 'Sumar a memoria', l2: 'M−', a2: 'mm' }
 ];
 const NK = [
@@ -3062,7 +3217,7 @@ function renderScrh(force) {
     rows.forEach((row, k) => {
       const w = document.createElement('div'); w.className = 'shv';
       const word = !h.rows && resWord(h.r);
-      if (k === 0 && !word && !(row[0] && row[0].t === 'c' && /^[x=]/.test(row[0].v))) { const q = document.createElement('span'); q.className = 'ch'; q.textContent = '='; w.appendChild(q); }
+      if (k === 0 && !word && !(row[0] && row[0].t === 'c' && /^[xyzt=]/.test(row[0].v))) { const q = document.createElement('span'); q.className = 'ch'; q.textContent = '='; w.appendChild(q); }
       w.appendChild(staticRow(row));
       r.appendChild(w);
     });
@@ -3073,6 +3228,7 @@ function renderScrh(force) {
   B.scrollTop = B.scrollHeight;
 }
 function drawEditor() {
+  autoVars(normRow(ED.root));
   renderScrh();
   const box = $('#ein');
   box.innerHTML = '';
@@ -3122,6 +3278,7 @@ function act(a) {
     S.exact = !S.exact; save(); renderInd(); drawEditor(); preview(); return;
   }
   else if (a === 'const') return openConst();
+  else if (a === 'vars') return openVars();
   else if (a === 'mr') { startFresh(false); edInsert([NC('#M')]); }
   else if (a === 'mc' || a === 'mp' || a === 'mm') return memOp(a);
   edited();
@@ -3275,19 +3432,18 @@ function copyText(row) {
       else t = v === ' mod ' ? ' mod ' : v;
       if (['×', '÷', '+', '−', '=', '∠', '<', '>', '≤', '≥'].includes(v)) t = ' ' + v + ' ';
     } else if (n.t === 'frac') {
-      const a = copyText(n.n), b = copyText(n.d);
+      const a = CPT(n.n), b = CPT(n.d);
       t = (CP_SIMPLE(a) ? a : '(' + a + ')') + '/' + (CP_SIMPLE(b) ? b : '(' + b + ')');
       const pv = row[i - 1], nx = row[i + 1];
       if ((pv && !(LOOSE(pv) && pv.v !== ')')) || (nx && !(LOOSE(nx) && nx.v !== '('))) t = '(' + t + ')';
-    } else if (n.t === 'pow') { const e = copyText(n.e); t = '^' + (CP_SIMPLE(e) ? e : '(' + e + ')'); }
-    else if (n.t === 'sqrt') t = '√(' + copyText(n.a) + ')';
-    else if (n.t === 'root') t = copyText(n.n) + '√(' + copyText(n.a) + ')';
-    else if (n.t === 'abs') t = '|' + copyText(n.a) + '|';
-    else if (n.t === 'int') t = '∫ de ' + copyText(n.lo) + ' a ' + copyText(n.hi) + ' de (' + copyText(n.f) + ') dx';
-    else if (n.t === 'sum' || n.t === 'prod') t = (n.t === 'sum' ? 'Σ' : 'Π') + ' de x=' + copyText(n.lo) + ' a ' + copyText(n.hi) + ' de (' + copyText(n.f) + ')';
-    else if (n.t === 'der') t = 'd/dx (' + copyText(n.f) + ')';
-    else if (n.t === 'dera') t = 'd/dx (' + copyText(n.f) + ') en x=' + copyText(n.at);
-    else if (n.t === 'lim') t = 'lím x→' + copyText(n.to) + ' de (' + copyText(n.f) + ')';
+    } else if (n.t === 'pow') { const e = CPT(n.e); t = '^' + (CP_SIMPLE(e) ? e : '(' + e + ')'); }
+    else if (n.t === 'sqrt') t = '√(' + CPT(n.a) + ')';
+    else if (n.t === 'root') t = CPT(n.n) + '√(' + CPT(n.a) + ')';
+    else if (n.t === 'abs') t = '|' + CPT(n.a) + '|';
+    else if (n.t === 'int') t = '∫ de ' + CPT(n.lo) + ' a ' + CPT(n.hi) + ' de (' + CPT(n.f) + ') d' + vOr(n);
+    else if (n.t === 'sum' || n.t === 'prod') t = (n.t === 'sum' ? 'Σ' : 'Π') + ' de ' + vOr(n) + '=' + CPT(n.lo) + ' a ' + CPT(n.hi) + ' de (' + CPT(n.f) + ')';
+    else if (n.t === 'der' || n.t === 'dera') { const d = isPartial(n) ? '∂' : 'd', w = vOr(n); t = d + '/' + d + w + ' (' + CPT(n.f) + ')' + (n.t === 'dera' ? ' en ' + w + '=' + CPT(n.at) : ''); }
+    else if (n.t === 'lim') t = 'lím ' + vOr(n) + '→' + CPT(n.to) + ' de (' + CPT(n.f) + ')';
     else t = '';
     o += t;
   });
@@ -3295,13 +3451,14 @@ function copyText(row) {
   return o;
 }
 // cierra los paréntesis que quedaron abiertos, como al calcular
+const CPT = r => closeParens(copyText(r));
 function closeParens(t) { let d = 0; for (const ch of t) { if (ch === '(') d++; else if (ch === ')' && d > 0) d--; } return t + ')'.repeat(d); }
-const resWord = r => /^x/.test(r || '') || /^=/.test(r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(r || '');
+const resWord = r => /^[xyzt]/.test(r || '') || /^=/.test(r || '') || /^(Verdadero|Falso|No|Cualquier|Sin)/.test(r || '');
 function histLine(h) {
   const e = closeParens(copyText(h.tree || rowFromText(h.e || '')));
   const r = h.rows ? h.rows.map(copyText).join('; ') : h.r || '';
   if (!r || r === e) return e;
-  return e + (resWord(r) || /^[x=]/.test(r) ? '  →  ' : ' = ') + r;
+  return e + (resWord(r) || /^[xyzt=]/.test(r) ? '  →  ' : ' = ') + r;
 }
 // la operación que está en pantalla, con su resultado si se puede calcular
 function currentLine() {
@@ -3383,6 +3540,30 @@ function openConst() {
   B.innerHTML = CONSTS.map(k => `<li><button type="button" data-c="${k[0]}"><b>${esc(k[1])}</b><span>${esc(k[2])}</span><small>${esc(fnum(+k[3], 'auto'))} ${esc(k[4])}</small></button></li>`).join('');
   document.body.classList.add('copen');
 }
+// 2nd + x: escoger otra letra (y, z, t) para derivar, integrar o resolver
+function openVars() {
+  let p = $('#vpick');
+  if (!p) {
+    p = document.createElement('div'); p.id = 'vpick'; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'Escoger variable');
+    p.innerHTML = VARS.map(v => `<button type="button" data-vp="${v}" aria-label="Variable ${v}">${v}</button>`).join('');
+    document.body.appendChild(p);
+    p.addEventListener('click', e => {
+      const b = e.target.closest('[data-vp]');
+      if (!b) return;
+      e.stopPropagation();
+      closeVars();
+      act('I:' + b.dataset.vp);
+    });
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('#vpick')) closeVars(); }, true);
+  }
+  const key = document.querySelector('[data-k="f' + FK.findIndex(k => k.a2 === 'vars') + '"]');
+  const r = key ? key.getBoundingClientRect() : { left: 20, top: 300, width: 60 };
+  p.hidden = false;
+  const w = p.offsetWidth || 200;
+  p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  p.style.top = Math.max(8, r.top - (p.offsetHeight || 52) - 6) + 'px';
+}
+function closeVars() { const p = $('#vpick'); if (p) p.hidden = true; }
 function pickConst(key) {
   document.body.classList.remove('copen');
   startFresh(false);
@@ -3395,7 +3576,7 @@ function natKeydown(e) {
   const tg = e.target;
   if (tg.closest && tg.closest('input,select,textarea')) return;
   const k = e.key;
-  const map = { '*': 'I:×', '/': 'T:frac', '-': 'I:−', '+': 'I:+', '^': 'T:pow', '(': 'I:(', ')': 'I:)', ',': 'I:,', '.': 'I:.', '!': 'I:!', '%': 'I:%', '=': 'I:=', x: 'I:x', i: 'I:i', j: 'I:i', p: 'I:π', e: 'I:ℯ' };
+  const map = { '*': 'I:×', '/': 'T:frac', '-': 'I:−', '+': 'I:+', '^': 'T:pow', '(': 'I:(', ')': 'I:)', ',': 'I:,', '.': 'I:.', '!': 'I:!', '%': 'I:%', '=': 'I:=', x: 'I:x', y: 'I:y', z: 'I:z', t: 'I:t', i: 'I:i', j: 'I:i', p: 'I:π', e: 'I:ℯ' };
   let a = null;
   if (k === 'Enter') a = 'eq';
   else if (k === 'Backspace') a = 'del';
@@ -4360,12 +4541,11 @@ function toLin(row) {
     else if (n.t === 'sqrt') t = 'sqrt(' + toLin(n.a) + ')';
     else if (n.t === 'root') t = '(' + toLin(n.a) + ')^(1/(' + toLin(n.n) + '))';
     else if (n.t === 'abs') t = 'abs(' + toLin(n.a) + ')';
-    else if (n.t === 'int') t = 'integral(' + toLin(n.f) + ',' + toLin(n.lo) + ',' + toLin(n.hi) + ')';
-    else if (n.t === 'sum') t = 'sum(' + toLin(n.f) + ',' + toLin(n.lo) + ',' + toLin(n.hi) + ')';
-    else if (n.t === 'prod') t = 'prod(' + toLin(n.f) + ',' + toLin(n.lo) + ',' + toLin(n.hi) + ')';
-    else if (n.t === 'der') t = 'der(' + toLin(n.f) + ')';
-    else if (n.t === 'dera') t = 'der(' + toLin(n.f) + ',' + toLin(n.at) + ')';
-    else if (n.t === 'lim') t = 'lim(' + toLin(n.f) + ',' + toLin(n.to) + ')';
+    else if (n.t === 'int' || n.t === 'sum' || n.t === 'prod') t = (n.t === 'int' ? 'integral' : n.t) + '(' + toLin(n.f) + ',' + toLin(n.lo) + ',' + toLin(n.hi) + (vOr(n) !== 'x' ? ',' + vOr(n) : '') + ')';
+    // con x se escribe como antes; con otra letra, derv(f,y) y derv(f,y,punto)
+    else if (n.t === 'der') t = vOr(n) === 'x' ? 'der(' + toLin(n.f) + ')' : 'derv(' + toLin(n.f) + ',' + vOr(n) + ')';
+    else if (n.t === 'dera') t = vOr(n) === 'x' ? 'der(' + toLin(n.f) + ',' + toLin(n.at) + ')' : 'derv(' + toLin(n.f) + ',' + vOr(n) + ',' + toLin(n.at) + ')';
+    else if (n.t === 'lim') t = 'lim(' + toLin(n.f) + ',' + toLin(n.to) + (vOr(n) !== 'x' ? ',' + vOr(n) : '') + ')';
     else t = '';
     o = linJoin(o, t);
   }
@@ -4393,14 +4573,17 @@ function linToRow(s) {
     if ((m = rest.match(/^[a-zA-Z_]\w*/))) {
       const w = m[0];
       i += w.length;
-      if (s[i] === '(' && ['integral', 'sum', 'prod', 'der', 'lim'].includes(w)) {
+      if (s[i] === '(' && ['integral', 'sum', 'prod', 'der', 'derv', 'lim'].includes(w)) {
         let d = 0, j = i;
         const cuts = [];
         for (; j < s.length; j++) { if (s[j] === '(') d++; else if (s[j] === ')') { d--; if (d === 0) break; } else if (s[j] === ',' && d === 1) cuts.push(j); }
         const parts = [i, ...cuts].map((c, k) => s.slice(c + 1, k < cuts.length ? cuts[k] : j)).map(linToRow);
-        const nd = w === 'integral' || w === 'sum' || w === 'prod' ? (parts.length === 3 ? { t: w === 'integral' ? 'int' : w, f: parts[0], lo: parts[1], hi: parts[2] } : null)
-          : w === 'der' ? (parts.length === 1 ? { t: 'der', f: parts[0] } : parts.length === 2 ? { t: 'dera', f: parts[0], at: parts[1] } : null)
-          : (parts.length === 2 ? { t: 'lim', f: parts[0], to: parts[1] } : null);
+        const vr = p => p && p.length === 1 && p[0].t === 'c' && VARS.includes(p[0].v) ? [p[0]] : null;
+        const W = p => vr(p) || XW();
+        const nd = w === 'integral' || w === 'sum' || w === 'prod' ? (parts.length === 3 || (parts.length === 4 && vr(parts[3])) ? { t: w === 'integral' ? 'int' : w, w: W(parts[3]), f: parts[0], lo: parts[1], hi: parts[2] } : null)
+          : w === 'der' ? (parts.length === 1 ? { t: 'der', w: XW(), f: parts[0] } : parts.length === 2 ? { t: 'dera', w: XW(), f: parts[0], at: parts[1] } : null)
+          : w === 'derv' ? (parts.length === 2 && vr(parts[1]) ? { t: 'der', w: W(parts[1]), f: parts[0] } : parts.length === 3 && vr(parts[1]) ? { t: 'dera', w: W(parts[1]), f: parts[0], at: parts[2] } : null)
+          : (parts.length === 2 || (parts.length === 3 && vr(parts[2])) ? { t: 'lim', w: W(parts[2]), f: parts[0], to: parts[1] } : null);
         if (nd && j < s.length) { out.push(nd); i = j + 1; continue; }
       }
       if (s[i] === '(' && !['i', 'j', 'e', 'pi', 'M', 'Ans', 'x'].includes(w)) { out.push(NC(LIN_NAMES[w] || w + '(')); i++; continue; }

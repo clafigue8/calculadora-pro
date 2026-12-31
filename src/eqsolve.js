@@ -34,16 +34,18 @@ function polyFromFn(f) {
     return P;
   } catch (e) { return null; }
 }
-function compileX(str) {
+// la letra que se está resolviendo o desarrollando (x, y, z o t)
+let SV = 'x';
+function compileX(str, v = SV) {
   const code = M.compile(str), sc = scope();
-  return z => { sc.set('x', Math.abs(z[1]) === 0 ? z[0] : M.complex(z[0], z[1])); return toC(code.evaluate(sc)); };
+  return z => toC(bindVar(v, Math.abs(z[1]) === 0 ? z[0] : M.complex(z[0], z[1]), sc, () => code.evaluate(sc)));
 }
 function tryRational(str) {
   try {
     const r = M.rationalize(str, {}, true);
-    if (r.variables.length !== 1 || r.variables[0] !== 'x') return null;
+    if (r.variables.length !== 1 || r.variables[0] !== SV) return null;
     const nf = M.compile(r.numerator.toString()), df = M.compile(r.denominator.toString());
-    const g = c => z => toC(c.evaluate({ x: M.complex(z[0], z[1]) }));
+    const g = c => z => toC(c.evaluate({ [SV]: M.complex(z[0], z[1]) }));
     const num = polyFromFn(g(nf)), den = polyFromFn(g(df));
     if (!num || !den || den.length < 2) return null;
     return { num, den };
@@ -56,7 +58,7 @@ function splitEq(row) {
   return parts;
 }
 const rowKey = r => JSON.stringify(r);
-const xs = k => NC('x' + sub(k));
+const xs = k => NC(SV + sub(k));
 function rootLines(roots, exact) {
   let k = 0;
   return roots.map(r => {
@@ -222,10 +224,58 @@ function solveNumeric(f, steps) {
   return { roots: [], msg: 'Sin raíces reales encontradas' };
 }
 
+// cambia la x de los pasos y resultados por la letra que se resolvió
+function renameX(row, v) {
+  return (row || []).map(n => {
+    if (n.t === 'c') return n.v === 'x' || /^x[₀-₉]+$/.test(n.v) ? NC(v + n.v.slice(1)) : n;
+    const m = { ...n };
+    SLOTS[n.t].forEach(k => { if (k !== 'w' && n[k]) m[k] = renameX(n[k], v); });
+    return m;
+  });
+}
 // punto de entrada: devuelve {mk(exact) → filas, steps, text, ans}
 function solveOrExpand(tree) {
+  autoVars(tree);
+  const fv = [...freeVars(tree)];
   const parts = splitEq(tree);
   if (parts.length > 2) throw Error('Usa un solo signo =');
+  const one = tree.length === 1 && tree[0].t === 'der';
+  if (fv.length > 1 || one) {
+    if (parts.length > 1) throw Error('Para resolver una ecuación deja una sola letra sin valor (aquí hay ' + fv.join(', ').replace(/, (\S+)$/, ' y $1') + ')');
+    return symbolicExpand(tree, fv);
+  }
+  const v = fv[0] || 'x', o = SV;
+  SV = v;
+  try {
+    const r = solveCore(tree);
+    if (v !== 'x') {
+      const rx = t => t.replace(/(^|[^a-zA-Záéíóúñ])x(?![a-zA-Záéíóúñ])/g, '$1' + v);
+      r.steps.forEach((s, k) => { s.t = rx(s.t); if (k && s.r) s.r = renameX(s.r, v); });
+      r.text = rx(r.text);
+      const mk = r.mk;
+      r.mk = ex => { const o2 = SV; SV = v; try { return mk(ex).map(row => renameX(row, v)); } finally { SV = o2; } };
+    }
+    return r;
+  } finally { SV = o; }
+}
+// varias letras o una derivada sola: resultado simbólico, simplificado
+function symbolicExpand(tree, fv) {
+  const steps = [{ t: 'Expresión:', r: tree }];
+  const s = symNative(tree, steps);
+  let node;
+  try { node = M.simplify(s); } catch (e) { throw Error(trErr(e)); }
+  try {
+    const r = M.rationalize(node);
+    const nd = t => (t.match(/\//g) || []).length;
+    if (nd(r.toString()) < nd(node.toString()) || nd(r.toString()) === nd(node.toString()) && r.toString().length < node.toString().length) node = r;
+  } catch (e) { /* no es racional */ }
+  const row = nodeRow(node);
+  const last = steps[steps.length - 1].r, eqAt = last ? last.findIndex(n => n.t === 'c' && n.v === '=') : -1;
+  if (!(eqAt >= 0 && rowKey(last.slice(eqAt + 1)) === rowKey(row) && tree.length === 1)) steps.push({ t: 'Simplifico:', r: [NC('='), ...row] });
+  return { mk: () => [[NC('='), ...row]], steps, text: '= ' + node.toString(), ans: null };
+}
+function solveCore(tree) {
+  const parts = splitEq(tree);
   const eq = parts.length === 2;
   if (eq && (!parts[0].length || !parts[1].length)) throw Error('Falta un lado de la ecuación');
   const Ls = prep(serRow(parts[0])), Rs = eq ? prep(serRow(parts[1])) : null;
@@ -237,13 +287,6 @@ function solveOrExpand(tree) {
     steps.push({ t: 'Lado izquierdo:', r: cpxRow(a, true) }, { t: 'Lado derecho:', r: cpxRow(b, true) });
     const w = ok ? 'Verdadero' : 'Falso';
     return { mk: () => [[NC(w)]], steps, text: w, ans: null };
-  }
-  if (!eq && tree.length === 1 && tree[0].t === 'der') {
-    const fs = prep(serRow(tree[0].f)), node = derivNode(fs);
-    if (!node) throw Error('No pude derivar esa expresión simbólicamente');
-    const row = nodeRow(node);
-    steps.push({ t: 'Derivo respecto a x con las reglas de derivación (en radianes) y simplifico:', r: [{ t: 'frac', n: [NC('d')], d: rowFromText('dx') }, NC('='), ...row] });
-    return { mk: () => [[NC('='), ...row]], steps, text: '= ' + node.toString(), ans: null };
   }
   const E = eq ? `(${Ls})-(${Rs})` : Ls;
   const f = compileX(E);
@@ -275,5 +318,5 @@ function solveOrExpand(tree) {
 }
 function polyText(P) {
   return P.map((c, k) => [c, k]).reverse().filter(([c]) => C.abs(c) > 0)
-    .map(([c, k]) => (isReal(c) ? fnum(c[0], 'auto') : '(' + fc(c, 'rect') + ')') + (k ? 'x' + (k > 1 ? sup(k) : '') : '')).join(' + ').replace(/\+ −/g, '− ') || '0';
+    .map(([c, k]) => (isReal(c) ? fnum(c[0], 'auto') : '(' + fc(c, 'rect') + ')') + (k ? SV + (k > 1 ? sup(k) : '') : '')).join(' + ').replace(/\+ −/g, '− ') || '0';
 }

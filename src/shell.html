@@ -429,6 +429,10 @@ body.mopen #menu{display:flex;align-items:center;justify-content:center;padding:
 .cpick label{display:flex;align-items:center;gap:8px;font-size:13px;min-height:40px}
 .cpick input{width:44px;height:34px;border:1px solid #c3ccd6;border-radius:8px;padding:2px;background:#fff;flex:none}
 .sreset{margin-top:10px;width:100%;min-height:40px;border:1px solid #c3ccd6;background:#fff;color:#24364f;border-radius:10px;font-weight:600}
+#vpick{position:fixed;z-index:60;display:flex;gap:6px;padding:6px;border-radius:14px;background:var(--kfn,#dcefff);box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#vpick[hidden]{display:none}
+#vpick button{min-width:48px;min-height:44px;border:0;border-radius:10px;background:var(--knm,#fff);color:var(--kfn-t,#10223a);font:italic 600 22px "Times New Roman",Georgia,serif}
+#vpick button:active{filter:brightness(.85)}
 </style>
 </head>
 <body data-mode="normal">

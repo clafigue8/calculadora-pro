@@ -86,6 +86,9 @@ function prep(s) {
   return s;
 }
 let ANS = 0;
+// valores de las variables que una ∫, Σ, Π, lím o derivada está recorriendo (para operaciones anidadas)
+const BOUND = {};
+const VARS = ['x', 'y', 'z', 't'];
 function scope(extra) {
   const m = new Map([
     ['sin', trig('sin')], ['cos', trig('cos')], ['tan', trig('tan')],
@@ -95,6 +98,7 @@ function scope(extra) {
     ['root', (x, n) => M.nthRoot(x, n)], ['ans', ANS]
   ]);
   if (typeof CALC_FNS !== 'undefined') for (const k in CALC_FNS) m.set(k, CALC_FNS[k]);
+  for (const k in BOUND) if (BOUND[k] !== undefined) m.set(k, BOUND[k]);
   if (extra) for (const k in extra) m.set(k, extra[k]);
   return m;
 }
@@ -103,7 +107,7 @@ const ev = (str, extra) => M.evaluate(prep(str), scope(extra));
 function trErr(e) {
   const m = String(e && e.message || e);
   let r;
-  if ((r = m.match(/Undefined (?:symbol|function) (\S+)/))) return 'No reconozco «' + r[1] + '»';
+  if ((r = m.match(/Undefined (?:symbol|function) (\S+)/))) return VARS.includes(r[1]) ? 'La letra ' + r[1] + ' no tiene valor aquí: úsala dentro de una derivada, integral, sumatoria o límite, o escribe una ecuación con =' : 'No reconozco «' + r[1] + '»';
   if (/Parenthesis \) expected/.test(m)) return 'Falta cerrar un paréntesis';
   if (/Unexpected end of expression/.test(m)) return 'Expresión incompleta';
   if (/Unexpected (operator|type)|Value expected|Unexpected/.test(m)) return 'Error de sintaxis';

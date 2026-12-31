@@ -1,11 +1,17 @@
 // ===== Cálculo: integrales, derivadas, sumatorias, productorias y límites =====
 // Siempre en radianes, como en los libros de cálculo.
 function withRad(fn) { const o = S.ang; S.ang = 'rad'; try { return fn(); } finally { S.ang = o; } }
-function innerF(fs) {
+// pone v = val mientras corre fn, para que las operaciones de adentro también lo vean
+function bindVar(v, val, sc, fn) {
+  const had = Object.prototype.hasOwnProperty.call(BOUND, v), old = BOUND[v];
+  BOUND[v] = val; sc.set(v, val);
+  try { return fn(); } finally { if (had) BOUND[v] = old; else delete BOUND[v]; }
+}
+function innerF(fs, v = 'x') {
   let code;
   try { code = M.compile(fs); } catch (e) { throw Error(trErr(e)); }
   const sc = scope();
-  return x => withRad(() => { sc.set('x', typeof x === 'number' ? x : M.complex(x[0], x[1])); return toC(code.evaluate(sc)); });
+  return x => withRad(() => bindVar(v, typeof x === 'number' ? x : M.complex(x[0], x[1]), sc, () => toC(code.evaluate(sc))));
 }
 const realOf = (v, what) => { const c = toC(v); if (!isReal(c)) throw Error(what + ' debe ser real'); return c[0]; };
 
@@ -25,7 +31,7 @@ function gk(f, a, b) {
 }
 function integrate(f, a, b) {
   let evals = 0;
-  const g = x => { evals++; const v = f(x); if (!isFinite(v[0]) || !isFinite(v[1])) throw Error('La función no está definida en x = ' + fnum(x, 'auto') + ' dentro del intervalo'); return v; };
+  const g = x => { evals++; const v = f(x); if (!isFinite(v[0]) || !isFinite(v[1])) throw Error('La función no está definida en ' + (f.v || 'x') + ' = ' + fnum(x, 'auto') + ' dentro del intervalo'); return v; };
   const tot = gk(g, a, b);
   const tol = Math.max(1e-13, 1e-12 * C.abs(tot.v));
   const rec = (a, b, r, d) => {
@@ -38,13 +44,14 @@ function integrate(f, a, b) {
   if (evals > 300000) throw Error('La integral no converge (¿es impropia o divergente?)');
   return v;
 }
-function nint(fs, lo, hi) {
+function nint(fs, lo, hi, vb = 'x') {
   let a = realOf(lo, 'El límite inferior'), b = realOf(hi, 'El límite superior');
   if (a === b) return 0;
   let s = 1;
   if (a > b) { [a, b] = [b, a]; s = -1; }
-  const F = innerF(fs);
+  const F = innerF(fs, vb);
   const f = x => F(x);
+  f.v = vb;
   let v;
   if (a === -Infinity && b === Infinity) v = integrate(t => C.sc(f(t / (1 - t * t)), (1 + t * t) / (1 - t * t) ** 2), -1, 1);
   else if (b === Infinity) v = integrate(t => C.sc(f(a + t / (1 - t)), 1 / (1 - t) ** 2), 0, 1);
@@ -61,9 +68,11 @@ const cval = v => {
 
 // --- derivada: simbólica con math.js, numérica de respaldo ---
 const toNative = fs => fs.replace(/\blog\(/g, 'log10(').replace(/\bln\(/g, 'log(').replace(/\broot\(/g, 'nthRoot(');
-function derivNode(fs) {
+function derivNode(fs, v = 'x') { return derivNodeN(toNative(fs), v); }
+// fs ya en nombres de math.js (log natural = log)
+function derivNodeN(fs, v = 'x') {
   let node;
-  try { node = M.derivative(M.parse(toNative(fs)), 'x'); } catch (e) { return null; }
+  try { node = M.derivative(M.parse(fs), v); } catch (e) { return null; }
   try { node = M.simplify(node); } catch (e) { /* deja sin simplificar */ }
   try {
     const r = M.rationalize(node);
@@ -73,17 +82,19 @@ function derivNode(fs) {
   } catch (e) { /* no es racional */ }
   return node;
 }
-function nder(fs, at) {
+function nder(fs, at, w = 'x') {
   const z = toC(at);
-  const node = derivNode(fs);
+  const node = derivNode(fs, w);
   if (node) {
     try {
-      const v = toC(node.evaluate({ x: isReal(z) ? z[0] : M.complex(z[0], z[1]), ans: ANS }));
+      // la derivada ya viene con los nombres de math.js (log es el natural) y en radianes
+      const sc = scope({ log: (x, b) => b === undefined ? M.log(x) : M.log(x, b) });
+      const v = withRad(() => toC(bindVar(w, isReal(z) ? z[0] : M.complex(z[0], z[1]), sc, () => node.evaluate(sc))));
       if (isFinite(v[0]) && isFinite(v[1])) return cval(v);
     } catch (e) { /* numérica */ }
   }
   if (!isReal(z)) throw Error('No pude derivar en un punto complejo');
-  const F = innerF(fs), x = z[0];
+  const F = innerF(fs, w), x = z[0];
   // diferencias centrales con extrapolación de Richardson
   let h = 0.1 * Math.max(1, Math.abs(x)), R = [];
   for (let k = 0; k < 8; k++, h /= 2) {
@@ -92,7 +103,7 @@ function nder(fs, at) {
     R.push(row);
   }
   const v = R[7][7];
-  if (!isFinite(v[0])) throw Error('La función no es derivable en x = ' + fnum(x, 'auto'));
+  if (!isFinite(v[0])) throw Error('La función no es derivable en ' + w + ' = ' + fnum(x, 'auto'));
   return cval(snapC(v));
 }
 
@@ -103,11 +114,12 @@ function intBound(v, what) {
   if (Math.abs(x - Math.round(x)) > 1e-9) throw Error(what + ' debe ser un entero');
   return Math.round(x);
 }
-function nsum(fs, lo, hi) {
+function nsum(fs, lo, hi, v = 'x') {
+  const vv = v;
   const a = intBound(lo, 'El inicio'), b = intBound(hi, 'El final');
   if (a === -Infinity) throw Error('La sumatoria debe empezar en un número');
   if (b < a) return 0;
-  const F = innerF(fs);
+  const F = innerF(fs, v);
   if (b !== Infinity) {
     if (b - a > 2e6) throw Error('Son demasiados términos (máximo 2 000 000)');
     let s = [0, 0], c = [0, 0];
@@ -119,7 +131,7 @@ function nsum(fs, lo, hi) {
   let s = [0, 0], c = [0, 0], last = [];
   for (let k = a; k <= N + 12; k++) {
     const v = F(k);
-    if (!isFinite(v[0]) || !isFinite(v[1])) throw Error('Un término no está definido en x = ' + k);
+    if (!isFinite(v[0]) || !isFinite(v[1])) throw Error('Un término no está definido en ' + vv + ' = ' + k);
     const y = C.sub(v, c), t = C.add(s, y); c = C.sub(C.sub(t, s), y); s = t;
     if (k >= N) { P.push(s); last.push(v); }
   }
@@ -134,16 +146,16 @@ function nsum(fs, lo, hi) {
   }
   // cola ≈ integral de N + ½ a ∞ (Euler–Maclaurin)
   let tail;
-  try { tail = toC(nint(fs, N + 12.5, Infinity)); } catch (e) { tail = [Infinity, 0]; }
+  try { tail = toC(nint(fs, N + 12.5, Infinity, vv)); } catch (e) { tail = [Infinity, 0]; }
   if (!isFinite(tail[0])) return Infinity;
   return cval(C.add(P[P.length - 1], tail));
 }
-function nprod(fs, lo, hi) {
+function nprod(fs, lo, hi, v = 'x') {
   const a = intBound(lo, 'El inicio'), b = intBound(hi, 'El final');
   if (!isFinite(a) || !isFinite(b)) throw Error('La productoria necesita límites finitos');
   if (b < a) return 1;
   if (b - a > 2e6) throw Error('Son demasiados factores (máximo 2 000 000)');
-  const F = innerF(fs);
+  const F = innerF(fs, v);
   let p = [1, 0];
   for (let k = a; k <= b; k++) p = C.mul(p, F(k));
   return cval(p);
@@ -184,9 +196,9 @@ function sideLimit(F, a, dir) {
   if (!isFinite(best[0])) best = vals[13];
   return best;
 }
-function nlim(fs, to) {
+function nlim(fs, to, v = 'x') {
   const a = realOf(to, 'El punto del límite');
-  const F = innerF(fs);
+  const F = innerF(fs, v);
   const near = (u, v) => u[0] === v[0] || isFinite(u[0]) && isFinite(v[0]) && C.abs(C.sub(u, v)) <= 1e-6 * Math.max(1, C.abs(u), C.abs(v));
   if (!isFinite(a)) return cval(snapC(sideLimit(F, a, 1)));
   const R = snapC(sideLimit(F, a, 1)), L = snapC(sideLimit(F, a, -1));
@@ -251,4 +263,28 @@ function nodeRow(n) {
     return rowFromText(m.toString());
   };
   return go(n);
+}
+
+// --- derivadas simbólicas con varias letras, también encadenadas (∂/∂y de ∂/∂x …) ---
+// devuelve el texto en nombres de math.js; cada derivada se resuelve de adentro hacia afuera
+function symNative(row, steps) {
+  const subs = [];
+  const walk = r => (r || []).map(n => {
+    if (n.t === 'c') return n;
+    if (n.t === 'der') {
+      const w = varOf(n), inner = symNative(n.f, steps);
+      const node = derivNodeN(inner, w);
+      if (!node) throw Error('No pude derivar esa expresión simbólicamente');
+      const fv = freeVars(n.f);
+      if (steps) steps.push({ t: 'Derivo respecto a ' + w + (fv.size > 1 ? ' (' + [...fv].filter(v => v !== w).join(', ') + (fv.size > 2 ? ' quedan' : ' queda') + ' como constante' + (fv.size > 2 ? 's' : '') + '):' : ':'), r: [{ t: 'frac', n: [NC(fv.size > 1 ? '∂' : 'd')], d: [NC(fv.size > 1 ? '∂' : 'd'), NC(w)] }, NC('('), ...n.f, NC(')'), NC('='), ...nodeRow(node)] });
+      subs.push('(' + node.toString() + ')');
+      return NC('§' + (subs.length - 1) + '§');
+    }
+    if (n.t in BINDS) throw Error('Con letras sin valor no puedo calcular integrales, sumatorias ni límites');
+    const m = { ...n };
+    SLOTS[n.t].forEach(k => { if (k !== 'w') m[k] = walk(n[k]); });
+    return m;
+  });
+  const s = toNative(prep(serRow(walk(row))));
+  return s.replace(/§(\d+)§/g, (_, k) => subs[+k]);
 }
