@@ -4484,7 +4484,7 @@ function physSolve(F, key, vals) {
 function fisHTML() {
   const P = S.fis;
   const lagOn = P.id === 'lag';
-  const grpBar = cur => `<div class="seg sub scr">${[...PGROUPS, 'Lagrangiano'].map(g => `<button type="button" data-act="fisg" data-v="${esc(g)}" class="${g === cur ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>`;
+  const grpBar = cur => `<div class="seg sub scr">${['Lagrangiano', ...PGROUPS].map(g => `<button type="button" data-act="fisg" data-v="${esc(g)}" class="${g === cur ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>`;
   if (lagOn) return grpBar('Lagrangiano') + lagHTML();
   const F = PHYS.find(f => f.id === P.id) || PHYS[0];
   if (!P.v[F.id]) P.v[F.id] = physDefaults()[F.id];
@@ -4730,7 +4730,7 @@ function lagHTML() {
   let names = [];
   try { names = lagNames(P.q); } catch (e) { names = []; }
   const qd = q => { const m = q.match(/^(.)(.*)$/u); return m[1] + '\u0307' + m[2]; };
-  const chips = [...names.flatMap(q => [[q, q], [q + "'", qd(q)]]), ['·', '·'], ['^2', '²'], ['(1/2)', '½'], ['(', '('], [')', ')'], ['+', '+'], ['−', '−'], ['/', '/'], ['sin(', 'sin'], ['cos(', 'cos'], ['θ', 'θ'], ['φ', 'φ']];
+  const chips = [...names.flatMap(q => [[q, q], [q + "'", qd(q)]]), ['·', '·'], ['^2', '²'], ['(1/2)', '½'], ['(', '('], [')', ')'], ['+', '+'], ['−', '−'], ['/', '/'], ['sin(', 'sin'], ['cos(', 'cos'], ...['θ', 'φ'].filter(g => !names.includes(g)).map(g => [g, g])];
   return `<div class="feq">L = T − V &nbsp;&nbsp; d/dt(∂L/∂q̇) − ∂L/∂q = 0</div>
   <p class="hint">Escribe las coordenadas, la energía cinética T y la potencial V. La velocidad de una coordenada lleva un apóstrofo: x' es ẋ y θ' es θ̇ (o usa los botones con punto). Separa las letras con un espacio o con · (m g l). Las constantes como m, g, k o l se quedan como letras.</p>
   <div class="mini ex"><span>Ejemplos:</span>${LAG_EX.map(e => `<button type="button" data-act="lagex" data-v="${e[0]}">${esc(e[1])}</button>`).join('')}</div>
@@ -4744,7 +4744,7 @@ function lagRun() {
   const P = S.fis.lag;
   const R = lagCompute(P.q, P.T, P.V), nm = R.names, sh = x => lagShow(x, nm);
   const lines = [];
-  const qd = i => sh('QD' + i), qa = i => sh('QA' + i), q = i => nm[i];
+  const qd = i => sh('QD' + i), qa = i => sh('QA' + i), q = i => sh('Q' + i);
   let h = `<div class="res"><div class="kv big"><span>L = T − V</span><b>${esc(sh(R.L))}</b></div></div>`;
   lines.push('Coordenadas: ' + nm.join(', '), 'T = ' + sh(lagS(R.T)), 'V = ' + sh(lagS(R.V)), 'L = T − V = ' + sh(R.L));
   R.C.forEach((c, i) => {

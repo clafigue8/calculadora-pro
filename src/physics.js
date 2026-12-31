@@ -97,7 +97,7 @@ function physSolve(F, key, vals) {
 function fisHTML() {
   const P = S.fis;
   const lagOn = P.id === 'lag';
-  const grpBar = cur => `<div class="seg sub scr">${[...PGROUPS, 'Lagrangiano'].map(g => `<button type="button" data-act="fisg" data-v="${esc(g)}" class="${g === cur ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>`;
+  const grpBar = cur => `<div class="seg sub scr">${['Lagrangiano', ...PGROUPS].map(g => `<button type="button" data-act="fisg" data-v="${esc(g)}" class="${g === cur ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>`;
   if (lagOn) return grpBar('Lagrangiano') + lagHTML();
   const F = PHYS.find(f => f.id === P.id) || PHYS[0];
   if (!P.v[F.id]) P.v[F.id] = physDefaults()[F.id];
